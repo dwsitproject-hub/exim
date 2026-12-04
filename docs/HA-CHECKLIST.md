@@ -1,0 +1,89 @@
+# EOS HA Implementation Checklist
+
+Branch `feat/ha-zone-b`. Details in [HA-PLAN.md](HA-PLAN.md). Tick in order; do not start a phase before the previous gate passes.
+
+## Decisions (confirm first)
+- [ ] D-1 Job model: advisory locks on all nodes (recommended) or one worker node
+- [ ] D-2 Draft files on the Synology mount
+- [ ] D-3 Rate limit per node (no Redis) or Redis
+- [ ] D-4 ALB internal listener name and port (Infra)
+- [ ] D-5 Hub redirect URL for the test hostname and production
+
+## Phase 0 — Baseline
+- [x] Score R1–R10 (see plan)
+- [ ] List hostnames, ports, jobs, file paths, outside systems
+- [ ] Free ports and Docker `/24` for EOS on Zone B servers (from Infra)
+- [ ] **Gate:** HA lead reviewed the list
+
+## Phase 1 — Code and config (defaults = today's behaviour)
+- [ ] R1 `TRUST_PROXY` set to real hop count, client IP verified
+- [ ] R2 `container_name` removed; HA compose files created
+- [ ] R3 `BACKEND_API_ONLY`; FE `BACKEND_INTERNAL_URL` by name or ALB internal listener
+- [ ] R4 draft path on shared mount; mount check in readiness
+- [ ] R4 rate limit decision applied
+- [ ] R5 `withJobLock` added and wrapped around: PO polling, ETA reminder, DHM sync, Coupa ingest, Coupa processor
+- [ ] R5 ETA reminder "already ran today" stored in DB, not in process memory
+- [ ] R5 backup container deployed on one node only
+- [ ] R7 `pool.on('error')` handler
+- [ ] R7 DB SSL mode + CA file from env
+- [ ] R7 migration advisory lock; migrations as one-off step
+- [ ] R7 `PG_POOL_MAX` from env; checked against RDS `max_connections`
+- [ ] R8 compose network pinned outside `172.16.0.0/12`
+- [ ] R9 settings in `/opt/eos/`, not in the code checkout; images tagged
+- [ ] R10 staging uses the same images and env keys as production (`NODE_ENV`, CORS, cookies)
+- [ ] `/api/v1/health/live` and `/health/ready` (503 on DB or mount failure)
+- [ ] FE `/health` route and container healthchecks
+- [ ] Graceful stop (`server.close()`, fail ready, close pool, exit < 25 s); FE gets SIGTERM
+- [ ] Refuse default/weak `JWT_*` secrets in production; same values on all nodes
+- [ ] `backend/scripts/ha-check.js` written and green
+- [ ] **Gate:** deployed to today's staging with no new env set, nothing changed for users
+
+## Phase 2 — Two-node test
+- [ ] Two backends, one DB, FE pointing at both
+- [ ] Save on node A, read on node B
+- [ ] Upload a draft on A, open on B
+- [ ] Stop one backend mid-use, app keeps working
+- [ ] Each job ran once; no duplicate notifications
+- [ ] **Gate:** no errors, no duplicate jobs or e-mails
+
+## Phase 3 — Isolated Zone B pilot
+- [ ] `docker ps -a` and `crontab -l` clean on both Zone B nodes
+- [ ] Repo cloned to `/opt/EOS`, `feat/ha-zone-b` checked out
+- [ ] `/opt/eos-pilot/` settings filled (no secrets in Git; no production secrets copied)
+- [ ] Pilot isolation: own DB `eos_pilot`, Mailpit, SSO off, Syncera/Coupa/DHM disabled, own Synology folder
+- [ ] Ports checked with `ss -ltn`; subnet checked against routes
+- [ ] Pre-flight passes
+- [ ] Database copied; no real restore errors
+- [ ] Rolling release: BE then FE
+- [ ] Local test sign-in created
+- [ ] `ha-check.js` passes
+- [ ] Failover: 80 of 80 requests succeed with one BE stopped
+- [ ] DB drop (`pg_terminate_backend`): next request works
+- [ ] Mailpit shows each e-mail once
+- [ ] Write-up sent to HA lead
+- [ ] Cleanup: pilot DB dropped, dumps deleted, containers and `/opt/eos-pilot/` removed
+- [ ] **Gate:** both BE healthy, failover passed, nothing reached production systems
+
+## Phase 4 — ALB onboarding (test hostname)
+- [ ] Server group `eos-web` (FE port, `HEAD /health` 200, 2 s / 2 s / 2 / 2, draining 30 s, no persistence)
+- [ ] Listener rule `eos-test.kpndomain.com` to `eos-web`; default action untouched
+- [ ] Internal listener to BE group, health `GET /api/v1/health/ready`, timeout 120 s, idle 75 s
+- [ ] FE `BACKEND_INTERNAL_URL` points at both zone addresses of the internal listener
+- [ ] FE nginx/proxy keepalive shorter than ALB idle timeout
+- [ ] Security groups per role; BE ports only from the ALB; ALB group has Allow FE then Deny 0.0.0.0/0
+- [ ] Hosts-file line added on laptop, opened from office/VPN, then removed
+- [ ] 40 marker requests split across both FEs
+- [ ] Stop FE in one zone: app still loads
+- [ ] **Gate:** traffic proven through the ALB from the office
+
+## Phase 5 — Production cutover
+- [ ] Hub production redirect URL registered; `OIDC_REDIRECT_URI` updated
+- [ ] Partner allow-lists updated for new outgoing IPs (D7)
+- [ ] Cutover window agreed; Infra points hostname at the ALB rule
+- [ ] Stop one FE and one BE: still works
+- [ ] Drafts and documents visible from both nodes
+- [ ] Jobs ran once
+- [ ] **Gate:** all above
+
+## Phase 6 — Cleanup
+- [ ] Remove host nginx vhost, hard-coded IPs, old Postgres/Redis containers, host cron lines
