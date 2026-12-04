@@ -1,0 +1,72 @@
+# EOS backend, HA edition (one backend per node; two nodes = Zone A + Zone B).
+#
+#   docker compose -f docker-compose.ha.backend.yml --env-file /opt/eos/compose.env up -d --build
+#
+# Differences from docker-compose.production.backend.yml:
+#   - no container_name (names must not collide), no host-IP binds
+#   - Docker network pinned to EOS_SUBNET, outside 172.16.0.0/12 and the office ranges (register it with Infra)
+#   - migrations are a one-off step, not part of container start (RUN_MIGRATIONS_ON_START=false)
+#   - background jobs serialized across nodes (JOB_LOCKS_ENABLED=true)
+#   - backend serves /api/v1 only; ready check fails when DB or the NAS mount is missing
+#   - settings live OUTSIDE the code checkout (EOS_BACKEND_ENV, default /opt/eos/backend.env)
+#
+# One-off migration step (run once per release, before starting/replacing nodes):
+#   docker compose -f docker-compose.ha.backend.yml --env-file /opt/eos/compose.env \
+#     run --rm --no-deps -e RUN_MIGRATIONS_ON_START=true --entrypoint npm backend run migrate:prod
+#
+# Zone B pilot with two backend containers on ONE host: add `--profile pilot-two` (uses BACKEND_PORT_2).
+
+x-backend: &backend
+  build:
+    context: ./backend
+    dockerfile: Dockerfile
+  image: eos-backend:${EOS_IMAGE_TAG:-ha}
+  restart: unless-stopped
+  stop_grace_period: 30s
+  env_file:
+    - ${EOS_BACKEND_ENV:-/opt/eos/backend.env}
+  environment: &backend-env
+    NODE_ENV: production
+    PORT: 3003
+    TRUST_PROXY: ${TRUST_PROXY:-2}
+    COOKIE_SECURE: ${COOKIE_SECURE:-true}
+    CORS_ORIGINS: ${CORS_ORIGINS}
+    JWT_ACCESS_EXPIRES_IN: ${JWT_ACCESS_EXPIRES_IN:-4h}
+    JWT_REFRESH_EXPIRES_IN: ${JWT_REFRESH_EXPIRES_IN:-4h}
+    # HA behaviour
+    JOB_LOCKS_ENABLED: "true"
+    RUN_MIGRATIONS_ON_START: "false"
+    BACKEND_API_ONLY: "true"
+    PG_POOL_MAX: ${PG_POOL_MAX:-10}
+    DATABASE_SSL: ${DATABASE_SSL:-true}
+    DATABASE_SSL_CA_PATH: ${DATABASE_SSL_CA_PATH:-/certs/apsaradb-ca.pem}
+    SHUTDOWN_TIMEOUT_MS: ${SHUTDOWN_TIMEOUT_MS:-25000}
+    # Shared storage: same NAS folders on every node in both zones. Marker file .eos-mount must exist in both.
+    STORAGE_REQUIRE_MOUNT: "true"
+    STORAGE_LOCAL_PATH: /mnt/synology/EXIM/Import
+    STORAGE_DRAFT_LOCAL_PATH: /mnt/synology/EXIM/Drafts
+  volumes:
+    - ${STORAGE_HOST_MOUNT:-/mnt/synology/EXIM/Import}:/mnt/synology/EXIM/Import
+    - ${DRAFT_HOST_MOUNT:-/mnt/synology/EXIM/Drafts}:/mnt/synology/EXIM/Drafts
+    - ${DB_CA_HOST_PATH:-/opt/eos/certs}:/certs:ro
+  networks: [eos]
+
+services:
+  backend:
+    <<: *backend
+    ports:
+      - "${BACKEND_PORT:-13001}:3003"
+
+  # Pilot only: second backend on the same host, to prove failover without a second server.
+  backend-2:
+    <<: *backend
+    profiles: ["pilot-two"]
+    ports:
+      - "${BACKEND_PORT_2:-13002}:3003"
+
+networks:
+  eos:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: ${EOS_SUBNET:?set EOS_SUBNET to the /24 Infra registered for EOS, e.g. 192.168.251.0/24}

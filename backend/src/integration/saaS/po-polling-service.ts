@@ -7,6 +7,7 @@ import type { PoIntakeService } from "../../modules/po-intake/services/po-intake
 import type { ShipmentPoMappingRepository } from "../../modules/shipments/repositories/shipment-po-mapping.repository.js";
 import type { IPoApiClient, SynceraMapSkip } from "./types.js";
 import { logger } from "../../utils/logger.js";
+import { JOB_LOCK_KEYS, withJobLock } from "../../shared/job-lock.js";
 import { upsertMappedPo, type UpsertKind } from "./syncera-po-upsert.js";
 import {
   SynceraIntegrationAuditRepository,
@@ -228,7 +229,9 @@ export function startPoPolling(deps: PoPollingDeps, intervalMs: number): void {
     return;
   }
   const run = () => {
-    void runPoPollingCycle(deps);
+    void withJobLock(JOB_LOCK_KEYS.poPolling, () => runPoPollingCycle(deps)).catch((err) => {
+      logger.error("PO polling tick failed", { error: err instanceof Error ? err.message : String(err) });
+    });
   };
   run();
   pollingIntervalId = setInterval(run, intervalMs);

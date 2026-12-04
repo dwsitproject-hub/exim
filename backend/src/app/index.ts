@@ -56,9 +56,12 @@ export function createApp(): express.Application {
 
   app.use(cors(buildCorsOptions()));
 
-  app.get("/", (_req, res) => {
-    res.json({ name: "EOS API", version: "1.0.0", scope: "Phase 1 Import" });
-  });
+  // HA: with BACKEND_API_ONLY the backend exposes /api/v1/* only (the banner at / would answer a bare probe).
+  if (!config.backendApiOnly) {
+    app.get("/", (_req, res) => {
+      res.json({ name: "EOS API", version: "1.0.0", scope: "Phase 1 Import" });
+    });
+  }
 
   app.use("/api/v1/health", healthRoutes);
   app.use("/api/v1/auth", authRoutes);

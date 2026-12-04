@@ -9,6 +9,8 @@
     "start": "node dist/index.js",
     "migrate": "tsx src/db/run-migrations.ts",
     "migrate:prod": "node dist/db/run-migrations.js",
+    "ha-check": "tsx src/db/ha-check.ts",
+    "ha-check:prod": "node dist/db/ha-check.js",
     "migrate:create": "echo 'Migration create script to be implemented' && exit 0",
     "seed": "tsx src/db/seed.ts",
     "seed:prod": "node dist/db/seed.js",

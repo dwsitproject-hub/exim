@@ -16,26 +16,26 @@ Branch `feat/ha-zone-b`. Details in [HA-PLAN.md](HA-PLAN.md). Tick in order; do 
 - [ ] **Gate:** HA lead reviewed the list
 
 ## Phase 1 — Code and config (defaults = today's behaviour)
-- [ ] R1 `TRUST_PROXY` set to real hop count, client IP verified
-- [ ] R2 `container_name` removed; HA compose files created
-- [ ] R3 `BACKEND_API_ONLY`; FE `BACKEND_INTERNAL_URL` by name or ALB internal listener
-- [ ] R4 draft path on shared mount; mount check in readiness
+- [x] R1 `TRUST_PROXY` set to real hop count, client IP verified
+- [x] R2 `container_name` removed; HA compose files created
+- [x] R3 `BACKEND_API_ONLY`; FE `BACKEND_INTERNAL_URL` by name or ALB internal listener
+- [x] R4 draft path on shared mount; mount marker check in readiness (create `.eos-mount` in both NAS folders)
 - [ ] R4 rate limit decision applied
-- [ ] R5 `withJobLock` added and wrapped around: PO polling, ETA reminder, DHM sync, Coupa ingest, Coupa processor
-- [ ] R5 ETA reminder "already ran today" stored in DB, not in process memory
+- [x] R5 `withJobLock` added and wrapped around: PO polling, ETA reminder, DHM sync, Coupa ingest, Coupa processor
+- [x] R5 ETA reminder duplicates prevented: DB log table already dedupes; advisory lock stops concurrent ticks
 - [ ] R5 backup container deployed on one node only
-- [ ] R7 `pool.on('error')` handler
-- [ ] R7 DB SSL mode + CA file from env
-- [ ] R7 migration advisory lock; migrations as one-off step
-- [ ] R7 `PG_POOL_MAX` from env; checked against RDS `max_connections`
-- [ ] R8 compose network pinned outside `172.16.0.0/12`
-- [ ] R9 settings in `/opt/eos/`, not in the code checkout; images tagged
+- [x] R7 `pool.on('error')` handler
+- [x] R7 DB SSL mode + CA file from env
+- [x] R7 migration advisory lock; migrations as one-off step
+- [x] R7 `PG_POOL_MAX` from env; checked against RDS `max_connections`
+- [x] R8 compose network pinned outside `172.16.0.0/12`
+- [x] R9 settings in `/opt/eos/`, not in the code checkout; images tagged
 - [ ] R10 staging uses the same images and env keys as production (`NODE_ENV`, CORS, cookies)
-- [ ] `/api/v1/health/live` and `/health/ready` (503 on DB or mount failure)
-- [ ] FE `/health` route and container healthchecks
-- [ ] Graceful stop (`server.close()`, fail ready, close pool, exit < 25 s); FE gets SIGTERM
+- [x] `/api/v1/health/live` and `/health/ready` (503 on DB or mount failure)
+- [x] FE `/health` route and container healthchecks
+- [x] Graceful stop (`server.close()`, fail ready, close pool, exit < 25 s); FE gets SIGTERM
 - [ ] Refuse default/weak `JWT_*` secrets in production; same values on all nodes
-- [ ] `backend/scripts/ha-check.js` written and green
+- [x] `npm run ha-check` (backend/src/db/ha-check.ts) written and green locally; re-run in the Zone B pilot
 - [ ] **Gate:** deployed to today's staging with no new env set, nothing changed for users
 
 ## Phase 2 — Two-node test

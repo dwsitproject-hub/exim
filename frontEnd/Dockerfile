@@ -39,4 +39,9 @@ EXPOSE 3000
 ENV PORT=3000
 ENV HOSTNAME="0.0.0.0"
 
-CMD ["npm", "run", "start"]
+# Liveness: /health answers 200 when Next.js is up (the ALB uses the same path)
+HEALTHCHECK --interval=15s --timeout=3s --start-period=30s --retries=3 \
+  CMD wget -q -O /dev/null http://127.0.0.1:3000/health || exit 1
+
+# Run next directly (not via npm) so SIGTERM from docker stop reaches the server process
+CMD ["node", "node_modules/next/dist/bin/next", "start"]

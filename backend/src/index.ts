@@ -2,7 +2,9 @@
  * Backend entry: load config, connect DB, create app, start server, start PO polling if enabled.
  */
 
+import type { Server } from "http";
 import { config } from "./config/index.js";
+import { markShuttingDown } from "./shared/shutdown-state.js";
 import { connectDb, closeDb } from "./db/index.js";
 import { initPoItemUnitRegistry } from "./shared/po-item-unit-registry.js";
 import { createApp } from "./app/index.js";
@@ -31,6 +33,7 @@ import { DhmInboundService } from "./integration/dhm/dhm-inbound.service.js";
 import { setDhmServices } from "./integration/dhm/dhm-registry.js";
 
 let stopCoupaStagingIntegrationFn: (() => void) | null = null;
+let httpServer: Server | null = null;
 
 async function main(): Promise<void> {
   try {
@@ -42,7 +45,7 @@ async function main(): Promise<void> {
   }
 
   const app = createApp();
-  await createServer(app);
+  httpServer = await createServer(app);
 
   if (config.poPolling.enabled) {
     const synceraReady = isSynceraConfigured(config.poPolling);
@@ -137,13 +140,46 @@ main().catch((err) => {
   process.exit(1);
 });
 
-process.on("SIGTERM", async () => {
-  logger.info("SIGTERM received, stopping polling and closing DB");
-  const { stopPoPolling } = await import("./integration/saaS/index.js");
-  stopPoPolling();
-  stopShipmentEtaReminderJob();
-  stopDhmSyncJob();
-  stopCoupaStagingIntegrationFn?.();
-  await closeDb();
-  process.exit(0);
-});
+/**
+ * Graceful stop (rolling release, ALB drain, OS patching): fail /health/ready so the ALB stops sending traffic,
+ * stop timers, let in-flight requests finish, close the pool, exit. A timer forces exit if requests hang.
+ */
+let shutdownStarted = false;
+
+async function shutdown(signal: string): Promise<void> {
+  if (shutdownStarted) return;
+  shutdownStarted = true;
+  markShuttingDown();
+  logger.info(`${signal} received, draining`);
+
+  const force = setTimeout(() => {
+    logger.error("Shutdown timed out, forcing exit", { timeoutMs: config.shutdownTimeoutMs });
+    process.exit(1);
+  }, config.shutdownTimeoutMs);
+  force.unref();
+
+  try {
+    const { stopPoPolling } = await import("./integration/saaS/index.js");
+    stopPoPolling();
+    stopShipmentEtaReminderJob();
+    stopDhmSyncJob();
+    stopCoupaStagingIntegrationFn?.();
+
+    if (httpServer) {
+      const server = httpServer;
+      await new Promise<void>((resolve) => {
+        server.close(() => resolve());
+        // Drop idle keep-alive connections so close() can complete; busy ones finish their request.
+        server.closeIdleConnections?.();
+      });
+    }
+    await closeDb();
+    process.exit(0);
+  } catch (err) {
+    logger.error("Shutdown failed", { error: err instanceof Error ? err.message : String(err) });
+    process.exit(1);
+  }
+}
+
+process.on("SIGTERM", () => void shutdown("SIGTERM"));
+process.on("SIGINT", () => void shutdown("SIGINT"));

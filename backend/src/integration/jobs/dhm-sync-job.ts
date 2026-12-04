@@ -5,6 +5,7 @@
 
 import type { DhmSyncService } from "../dhm/dhm-sync.service.js";
 import { logger } from "../../utils/logger.js";
+import { JOB_LOCK_KEYS, withJobLock } from "../../shared/job-lock.js";
 
 let intervalId: ReturnType<typeof setInterval> | null = null;
 let running = false;
@@ -13,7 +14,7 @@ async function tick(syncService: DhmSyncService): Promise<void> {
   if (running) return;
   running = true;
   try {
-    await syncService.syncAll();
+    await withJobLock(JOB_LOCK_KEYS.dhmSync, () => syncService.syncAll());
   } catch (err) {
     logger.error("DHM sync job tick failed", { error: err instanceof Error ? err.message : String(err) });
   } finally {

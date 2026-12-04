@@ -5,6 +5,7 @@
 import { runShipmentEtaReminderCycle } from "../../modules/shipments/services/shipment-eta-reminder.service.js";
 import { ETA_REMINDER_TIMEZONE } from "../../modules/shipments/utils/shipment-eta-reminder-messages.js";
 import { logger } from "../../utils/logger.js";
+import { JOB_LOCK_KEYS, withJobLock } from "../../shared/job-lock.js";
 
 const CHECK_INTERVAL_MS = 60_000;
 
@@ -63,7 +64,9 @@ export function shouldRunEtaReminderNow(
 async function tick(runHourJakarta: number, runMinuteJakarta: number): Promise<void> {
   if (!shouldRunEtaReminderNow(runHourJakarta, runMinuteJakarta)) return;
   lastRunJakartaDate = jakartaDateKey();
-  await runShipmentEtaReminderCycle();
+  // Per-node "ran today" is only an optimisation. Duplicates across nodes are prevented by the advisory lock
+  // (concurrent ticks) and by shipment_eta_notification_log (later ticks on another node).
+  await withJobLock(JOB_LOCK_KEYS.etaReminder, () => runShipmentEtaReminderCycle());
 }
 
 export function startShipmentEtaReminderJob(runHourJakarta: number, runMinuteJakarta: number): void {

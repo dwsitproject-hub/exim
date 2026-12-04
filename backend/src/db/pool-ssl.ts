@@ -2,6 +2,8 @@
  * TLS options for node-pg against local Docker Postgres or ApsaraDB RDS.
  */
 
+export type PoolSslOptions = boolean | { rejectUnauthorized: boolean; ca?: string };
+
 export function sslModeFromUrl(url: string): string | null {
   try {
     const parsed = new URL(url.replace(/^postgres(ql)?:/i, "http:"));
@@ -16,7 +18,9 @@ export function resolvePoolSslOptions(opts: {
   url: string;
   ssl?: boolean;
   sslRejectUnauthorized: boolean;
-}): boolean | { rejectUnauthorized: boolean } {
+  /** PEM contents of the server CA. When given, the certificate is always verified (node-pg checks it). */
+  ca?: string;
+}): PoolSslOptions {
   if (opts.ssl === false) {
     return false;
   }
@@ -28,6 +32,9 @@ export function resolvePoolSslOptions(opts: {
     return false;
   }
 
+  if (opts.ca) {
+    return { rejectUnauthorized: true, ca: opts.ca };
+  }
   if (mode === "verify-ca" || mode === "verify-full") {
     return { rejectUnauthorized: true };
   }

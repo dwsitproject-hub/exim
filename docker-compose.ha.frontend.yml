@@ -1,0 +1,37 @@
+# EOS frontend, HA edition (one frontend per node; two nodes = Zone A + Zone B).
+#
+#   docker compose -f docker-compose.ha.frontend.yml --env-file /opt/eos/compose.env up -d --build
+#
+# The frontend holds no state. Its /api/backend route forwards to BACKEND_INTERNAL_URL, which in HA is the
+# ALB internal listener (a port only frontends may use), never a host IP and never localhost:
+#   BACKEND_INTERNAL_URL=http://<alb-internal-name-or-zone-address>:<internal-port>
+# Put it in EOS_FRONTEND_ENV (default /opt/eos/frontend.env), not in this file.
+#
+# The ALB health check is HEAD /health (200). Container healthcheck is in frontEnd/Dockerfile.
+
+services:
+  frontend:
+    build:
+      context: ./frontEnd
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-/api/backend}
+        GIT_SHA: ${GIT_SHA:-unknown}
+    image: eos-frontend:${EOS_IMAGE_TAG:-ha}
+    restart: unless-stopped
+    stop_grace_period: 30s
+    env_file:
+      - ${EOS_FRONTEND_ENV:-/opt/eos/frontend.env}
+    environment:
+      NODE_ENV: production
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-/api/backend}
+    ports:
+      - "${FRONTEND_PORT:-8082}:3000"
+    networks: [eos]
+
+networks:
+  eos:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: ${EOS_SUBNET_FE:?set EOS_SUBNET_FE to the /24 Infra registered for the EOS frontend}

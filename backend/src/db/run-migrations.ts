@@ -8,6 +8,7 @@ import "./load-env.js";
 import { readdir, readFile } from "fs/promises";
 import { join } from "path";
 import { getPool, closeDb } from "./index.js";
+import { JOB_LOCK_KEYS } from "../shared/job-lock.js";
 
 const MIGRATIONS_DIR = join(process.cwd(), "src", "db", "migrations");
 
@@ -28,6 +29,10 @@ async function run(): Promise<void> {
   const client = await pool.connect();
   let exitCode = 0;
   try {
+    // HA: two nodes may start at once. Block here until the other runner finishes; it then finds every file
+    // already recorded and skips. The lock is session-level and is dropped when this connection closes.
+    await client.query("SELECT pg_advisory_lock(hashtext($1))", [JOB_LOCK_KEYS.migrations]);
+
     await client.query(`
       CREATE TABLE IF NOT EXISTS _schema_migrations (
         filename TEXT PRIMARY KEY,

@@ -61,4 +61,22 @@ describe("pool SSL", () => {
       { rejectUnauthorized: true }
     );
   });
+
+  it("verifies the certificate and passes the CA when one is supplied", () => {
+    assert.deepEqual(
+      resolvePoolSslOptions({
+        url: "postgres://u:p@rm.example:5432/eos?sslmode=require",
+        sslRejectUnauthorized: false,
+        ca: "PEM",
+      }),
+      { rejectUnauthorized: true, ca: "PEM" }
+    );
+  });
+
+  it("ignores the CA when TLS is off", () => {
+    assert.equal(
+      resolvePoolSslOptions({ url: "postgres://u:p@h/db", ssl: false, sslRejectUnauthorized: false, ca: "PEM" }),
+      false
+    );
+  });
 });

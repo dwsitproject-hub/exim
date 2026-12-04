@@ -94,3 +94,28 @@ Host nginx vhost, hard-coded IPs, old Postgres/containers, host cron lines; keep
 ## 6. What I need from you / Infra to deploy to Zone B
 
 Free ports and the `/24` for EOS on the Zone B servers, SSH access and permission to run the pilot there, the staging RDS host and permission to create `eos_pilot`, the Synology route from Zone B and a folder, and the ALB internal listener port. I cannot reach those servers from here, so deployment to Zone B is a runbook you or Infra run; I will prepare the compose files, env templates and scripts.
+
+## 7. Phase 1 status (code on `feat/ha-zone-b`)
+
+Implemented and verified locally (throwaway Postgres 16 + built backend image, two containers):
+
+| Change | Where |
+|--------|-------|
+| `JOB_LOCKS_ENABLED` advisory locks on PO polling, ETA reminder, DHM sync | `backend/src/shared/job-lock.ts` and the three job files |
+| Migration lock (two runners at once: one applies, the other skips, both succeed) | `backend/src/db/run-migrations.ts` |
+| `pool.on('error')`, `PG_POOL_MAX`, `DATABASE_SSL_CA_PATH` | `backend/src/db/index.ts`, `pool-ssl.ts` |
+| `/api/v1/health/live`, `/health/ready` (503 on DB down, mount missing, or shutting down) | `backend/src/modules/health/` |
+| Graceful stop (`server.close()`, drain, 25 s cap, SIGINT), keep-alive above ALB idle | `backend/src/index.ts`, `server.ts` |
+| `STORAGE_REQUIRE_MOUNT` marker check; `BACKEND_API_ONLY` | `backend/src/shared/storage/mount-check.ts`, `config`, `app/index.ts` |
+| `RUN_MIGRATIONS_ON_START` entrypoint, `node` as main process, container healthchecks | `backend/docker-entrypoint.sh`, both Dockerfiles |
+| FE `/health` | `frontEnd/app/health/route.ts` |
+| HA compose files and settings template | `docker-compose.ha.*.yml`, `.env.ha.example` |
+| Self-check | `npm run ha-check` (8 checks) |
+
+Corrections to the audit while implementing:
+- The ETA reminder already dedupes per user and shipment in `shipment_eta_notification_log`; the lock only stops concurrent ticks.
+- The Coupa staging integration is loaded dynamically from `integration/coupa`, which is not in this repo, so no lock was added there. If that module is deployed separately, wrap its two timers with `withJobLock(JOB_LOCK_KEYS.coupaIngest | coupaProcessor, ...)`.
+- Integration env names are `PO_POLLING_ENABLED`, `COUPA_STAGING_INTEGRATION_ENABLED`, `DHM_ENABLED`, `ETA_REMINDER_ENABLED` (the last defaults to **true**, so disable it explicitly in the pilot).
+- The draft folder is a separate NAS folder (`/mnt/synology/EXIM/Drafts`) so drafts stay out of the filing root, as the code intends.
+
+Not done yet: rate-limit store (kept per node, D-3), staging alignment (R10), `TRUST_PROXY=2` verification on a real ALB, pilot scripts (`preflight.sh`, `copy-db.sh`, `release.sh` from PM's `deploy/zone-b-pilot/`).

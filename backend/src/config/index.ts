@@ -100,7 +100,28 @@ export const config = {
     sslRejectUnauthorized:
       (getEnvOptional("DATABASE_SSL_REJECT_UNAUTHORIZED", "false") ?? "false").toLowerCase() !==
       "false",
+    /** HA: path to the ApsaraDB CA bundle (PEM). When set, the server certificate is verified against it. */
+    sslCaPath: getEnvOptional("DATABASE_SSL_CA_PATH")?.trim() || undefined,
+    /** HA: per-container pool size. Two backend nodes double the connections; check RDS max_connections. */
+    poolMax: (() => {
+      const n = parseInt(getEnvOptional("PG_POOL_MAX", "20") ?? "20", 10);
+      return Number.isNaN(n) || n < 1 ? 20 : n;
+    })(),
   },
+  /**
+   * HA: serialize background jobs across nodes with Postgres advisory locks.
+   * Default false = today's single-node behaviour. Set true on every node in an HA deployment.
+   */
+  jobLocks: {
+    enabled: (getEnvOptional("JOB_LOCKS_ENABLED", "false") ?? "false").toLowerCase() === "true",
+  },
+  /** HA: how long SIGTERM waits for in-flight requests before forcing exit (ms). */
+  shutdownTimeoutMs: (() => {
+    const n = parseInt(getEnvOptional("SHUTDOWN_TIMEOUT_MS", "25000") ?? "25000", 10);
+    return Number.isNaN(n) || n < 1000 ? 25000 : n;
+  })(),
+  /** HA: serve only /api/v1/* (drops the GET / banner). The backend must not expose anything else to the ALB. */
+  backendApiOnly: (getEnvOptional("BACKEND_API_ONLY", "false") ?? "false").toLowerCase() === "true",
   jwt: {
     accessSecret: getEnvOptional("JWT_ACCESS_SECRET"),
     /** Unused: refresh tokens are opaque DB rows. Kept for future JWT-based refresh or ops consistency. */
@@ -120,6 +141,13 @@ export const config = {
      * Defaults to ./uploads-draft relative to the backend process cwd.
      */
     draftLocalPath: getEnvOptional("STORAGE_DRAFT_LOCAL_PATH", "./uploads-draft") ?? "./uploads-draft",
+    /**
+     * HA: when true, /health/ready fails (503) unless the storage mount is present, i.e. the marker file
+     * exists inside STORAGE_LOCAL_PATH and STORAGE_DRAFT_LOCAL_PATH. In HA, point the draft path at a
+     * separate folder on the shared Synology mount so both zones see the same drafts.
+     */
+    requireMount: (getEnvOptional("STORAGE_REQUIRE_MOUNT", "false") ?? "false").toLowerCase() === "true",
+    mountMarker: getEnvOptional("STORAGE_MOUNT_MARKER", ".eos-mount") ?? ".eos-mount",
   },
   log: {
     level: getEnvOptional("LOG_LEVEL", "info"),

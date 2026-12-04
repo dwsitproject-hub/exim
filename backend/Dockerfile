@@ -24,5 +24,13 @@ ENV NODE_ENV=production
 ENV PORT=3003
 EXPOSE 3003
 
-# Run migrations, then seed admin if SEED_ADMIN_EMAIL/PASSWORD set, then start
-CMD ["sh", "-c", "npm run migrate:prod && (test -n \"$SEED_ADMIN_EMAIL\" && test -n \"$SEED_ADMIN_PASSWORD\" && npm run seed:prod || true) && npm run start"]
+COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+# Strip CR in case the file was checked out with Windows line endings
+RUN sed -i 's/\r$//' /usr/local/bin/docker-entrypoint.sh && chmod +x /usr/local/bin/docker-entrypoint.sh
+
+# Liveness only (no DB): a DB outage must drain the node via /health/ready, not restart-loop it
+HEALTHCHECK --interval=15s --timeout=3s --start-period=40s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3003)+'/api/v1/health/live').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+
+# Migrations (unless RUN_MIGRATIONS_ON_START=false), optional seed, then node as the main process
+CMD ["/usr/local/bin/docker-entrypoint.sh"]
