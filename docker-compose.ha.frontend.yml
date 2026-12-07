@@ -4,7 +4,7 @@
 #
 # The frontend holds no state. Its /api/backend route forwards to BACKEND_INTERNAL_URL, which in HA is the
 # ALB internal listener (a port only frontends may use), never a host IP and never localhost:
-#   BACKEND_INTERNAL_URL=http://<alb-internal-name-or-zone-address>:<internal-port>
+#   BACKEND_INTERNAL_URLS=http://<zone-a-addr>:<port>,http://<zone-b-addr>:<port>   (or BACKEND_INTERNAL_URL for one name)
 # Put it in EOS_FRONTEND_ENV (default /opt/eos/frontend.env), not in this file.
 #
 # The ALB health check is HEAD /health (200). Container healthcheck is in frontEnd/Dockerfile.

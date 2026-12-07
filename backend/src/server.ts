@@ -18,9 +18,11 @@ export function createServer(app: Application): Promise<Server> {
       });
       resolve(server);
     });
-    // Keep-alive must outlast the ALB/FE idle timeouts so a reused connection is never closed under a POST.
-    server.keepAliveTimeout = 65_000;
-    server.headersTimeout = 66_000;
+    // Keep-alive must outlast the ALB idle timeout (75 s) so the ALB never reuses a connection we already
+    // closed (that shows up as a failed POST). Override with SERVER_KEEPALIVE_MS if the ALB setting changes.
+    const keepAliveMs = Number(process.env.SERVER_KEEPALIVE_MS) || 80_000;
+    server.keepAliveTimeout = keepAliveMs;
+    server.headersTimeout = keepAliveMs + 1_000;
     server.on("error", (err) => {
       logger.error("Server error", { error: String(err) });
       process.exitCode = 1;

@@ -4,6 +4,7 @@
 
 import type { Server } from "http";
 import { config } from "./config/index.js";
+import { enforceSecrets } from "./shared/secret-check.js";
 import { markShuttingDown } from "./shared/shutdown-state.js";
 import { connectDb, closeDb } from "./db/index.js";
 import { initPoItemUnitRegistry } from "./shared/po-item-unit-registry.js";
@@ -36,6 +37,7 @@ let stopCoupaStagingIntegrationFn: (() => void) | null = null;
 let httpServer: Server | null = null;
 
 async function main(): Promise<void> {
+  enforceSecrets(logger);
   try {
     await connectDb();
     await initPoItemUnitRegistry();

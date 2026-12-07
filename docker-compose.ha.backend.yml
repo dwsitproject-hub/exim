@@ -35,6 +35,7 @@ x-backend: &backend
     JWT_REFRESH_EXPIRES_IN: ${JWT_REFRESH_EXPIRES_IN:-4h}
     # HA behaviour
     JOB_LOCKS_ENABLED: "true"
+    REQUIRE_STRONG_SECRETS: "true"
     RUN_MIGRATIONS_ON_START: "false"
     BACKEND_API_ONLY: "true"
     PG_POOL_MAX: ${PG_POOL_MAX:-10}

@@ -8,6 +8,8 @@ import { logger } from "../../utils/logger.js";
 import { JOB_LOCK_KEYS, withJobLock } from "../../shared/job-lock.js";
 
 const CHECK_INTERVAL_MS = 60_000;
+/** Daily job: once any node has run it, the others skip for 20 h (the DB log table dedupes notifications too). */
+const ETA_MIN_INTERVAL_MS = 20 * 60 * 60 * 1000;
 
 let intervalId: ReturnType<typeof setInterval> | null = null;
 let lastRunJakartaDate: string | null = null;
@@ -66,7 +68,9 @@ async function tick(runHourJakarta: number, runMinuteJakarta: number): Promise<v
   lastRunJakartaDate = jakartaDateKey();
   // Per-node "ran today" is only an optimisation. Duplicates across nodes are prevented by the advisory lock
   // (concurrent ticks) and by shipment_eta_notification_log (later ticks on another node).
-  await withJobLock(JOB_LOCK_KEYS.etaReminder, () => runShipmentEtaReminderCycle());
+  await withJobLock(JOB_LOCK_KEYS.etaReminder, () => runShipmentEtaReminderCycle(), {
+    minIntervalMs: ETA_MIN_INTERVAL_MS,
+  });
 }
 
 export function startShipmentEtaReminderJob(runHourJakarta: number, runMinuteJakarta: number): void {

@@ -34,17 +34,17 @@ Branch `feat/ha-zone-b`. Details in [HA-PLAN.md](HA-PLAN.md). Tick in order; do 
 - [x] `/api/v1/health/live` and `/health/ready` (503 on DB or mount failure)
 - [x] FE `/health` route and container healthchecks
 - [x] Graceful stop (`server.close()`, fail ready, close pool, exit < 25 s); FE gets SIGTERM
-- [ ] Refuse default/weak `JWT_*` secrets in production; same values on all nodes
+- [x] Refuse default/weak `JWT_*` secrets (`REQUIRE_STRONG_SECRETS=true`); same values on all nodes (still to confirm on the servers)
 - [x] `npm run ha-check` (backend/src/db/ha-check.ts) written and green locally; re-run in the Zone B pilot
 - [ ] **Gate:** deployed to today's staging with no new env set, nothing changed for users
 
 ## Phase 2 — Two-node test
-- [ ] Two backends, one DB, FE pointing at both
-- [ ] Save on node A, read on node B
-- [ ] Upload a draft on A, open on B
-- [ ] Stop one backend mid-use, app keeps working
-- [ ] Each job ran once; no duplicate notifications
-- [ ] **Gate:** no errors, no duplicate jobs or e-mails
+- [x] Two backends, one DB, FE pointing at both (local, Docker)
+- [x] Save on node A, read on node B (draft file via the storage adapter; API-level save still to do on staging)
+- [x] Upload a draft on A, open on B (adapter level, shared volume)
+- [x] Stop one backend mid-use, app keeps working (GET 80/80, POST 10/10 through the FE)
+- [x] Each job ran once per interval (PO polling: 1 run/min across 2 nodes). DHM sync and ETA reminder not exercised locally (need DHM credentials / ETA data)
+- [ ] **Gate:** repeat on staging (real DB, DHM and ETA jobs, in-flight request during stop); local run passed
 
 ## Phase 3 — Isolated Zone B pilot
 - [ ] `docker ps -a` and `crontab -l` clean on both Zone B nodes
@@ -87,3 +87,15 @@ Branch `feat/ha-zone-b`. Details in [HA-PLAN.md](HA-PLAN.md). Tick in order; do 
 
 ## Phase 6 — Cleanup
 - [ ] Remove host nginx vhost, hard-coded IPs, old Postgres/Redis containers, host cron lines
+
+## Added after the first local two-node run
+- [x] Interval jobs claim their slot in `job_last_run` (migration 097) so two nodes do not both run each interval
+- [ ] Apply migration 097 on staging/pilot before enabling `JOB_LOCKS_ENABLED`
+- [ ] Backup container on one node only (`docker-compose.backup.yml`)
+- [ ] Route list for the API Gateway (external callers, e.g. DHM webhook) sent to Infra
+- [ ] Hostname list (OIDC redirect, DHM webhook callback, CORS origins) sent to Infra
+- [ ] Check `initPoItemUnitRegistry` (in-memory, loaded at boot) for staleness across nodes
+- [ ] Set `COOKIE_SECURE=false` for the HTTP-only ALB test hostname, back to `true` at cutover
+- [ ] Confirm backend keep-alive (80 s) against the real ALB idle timeout (75 s)
+- [ ] Check `PG_POOL_MAX x nodes` against RDS `max_connections`
+- [ ] Check whether EOS sends e-mail; if so add a mail catcher to the pilot

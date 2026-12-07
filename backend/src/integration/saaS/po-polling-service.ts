@@ -229,7 +229,7 @@ export function startPoPolling(deps: PoPollingDeps, intervalMs: number): void {
     return;
   }
   const run = () => {
-    void withJobLock(JOB_LOCK_KEYS.poPolling, () => runPoPollingCycle(deps)).catch((err) => {
+    void withJobLock(JOB_LOCK_KEYS.poPolling, () => runPoPollingCycle(deps), { minIntervalMs: intervalMs }).catch((err) => {
       logger.error("PO polling tick failed", { error: err instanceof Error ? err.message : String(err) });
     });
   };

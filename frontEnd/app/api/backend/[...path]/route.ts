@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isIdempotent, orderedUpstreams, parseBackendUrls, wasNotSent } from "@/lib/backend-upstreams";
 
 /** Avoid stale dashboard/report data when query string (month, year, etc.) changes. */
 export const dynamic = "force-dynamic";
@@ -18,15 +19,7 @@ const HOP_BY_HOP = new Set([
   "host",
 ]);
 
-function internalBase(): string | null {
-  const raw = process.env.BACKEND_INTERNAL_URL?.trim();
-  if (!raw) return null;
-  return raw.replace(/\/$/, "");
-}
-
-function buildTarget(pathSegments: string[], search: string): string | null {
-  const base = internalBase();
-  if (!base) return null;
+function buildTarget(base: string, pathSegments: string[], search: string): string {
   const rest = pathSegments.length > 0 ? pathSegments.join("/") : "";
   const path = rest ? `${API_V1_PREFIX}/${rest}` : API_V1_PREFIX;
   return `${base}${path}${search}`;
@@ -58,18 +51,25 @@ function forwardResponseHeaders(upstream: Response): Headers {
   return out;
 }
 
+/** Upstream answered but cannot serve: safe to try the next address for idempotent requests. */
+const RETRY_STATUSES = new Set([502, 503, 504]);
+
 async function proxy(req: NextRequest, pathSegments: string[]): Promise<NextResponse> {
   const url = new URL(req.url);
-  const target = buildTarget(pathSegments, url.search);
-  if (!target) {
+  const bases = parseBackendUrls();
+  if (bases.length === 0) {
     return NextResponse.json(
-      { success: false, message: "API proxy misconfigured: set BACKEND_INTERNAL_URL on the Next.js server." },
+      {
+        success: false,
+        message: "API proxy misconfigured: set BACKEND_INTERNAL_URL (or BACKEND_INTERNAL_URLS) on the Next.js server.",
+      },
       { status: 503 }
     );
   }
 
   const method = req.method;
   const headers = forwardRequestHeaders(req);
+  const multi = bases.length > 1;
 
   const init: RequestInit = {
     method,
@@ -80,17 +80,35 @@ async function proxy(req: NextRequest, pathSegments: string[]): Promise<NextResp
   };
 
   if (method !== "GET" && method !== "HEAD") {
-    const body = req.body;
-    if (body) {
-      init.body = body;
+    if (multi) {
+      // A stream can only be sent once; buffer it so the same body can go to the next address.
+      init.body = await req.arrayBuffer();
+    } else if (req.body) {
+      init.body = req.body;
       (init as RequestInit & { duplex?: string }).duplex = "half";
     }
   }
 
-  let upstream: Response;
-  try {
-    upstream = await fetch(target, init);
-  } catch {
+  const candidates = orderedUpstreams(bases);
+  let upstream: Response | null = null;
+  for (let i = 0; i < candidates.length; i++) {
+    const last = i === candidates.length - 1;
+    try {
+      const res = await fetch(buildTarget(candidates[i]!, pathSegments, url.search), init);
+      if (!last && isIdempotent(method) && RETRY_STATUSES.has(res.status)) {
+        await res.body?.cancel();
+        continue;
+      }
+      upstream = res;
+      break;
+    } catch (err) {
+      // Never reached a backend: any method may move on. Otherwise (reset mid-request) only idempotent ones.
+      const retryable = wasNotSent(err) || isIdempotent(method);
+      if (last || !retryable) break;
+    }
+  }
+
+  if (!upstream) {
     return NextResponse.json(
       { success: false, message: "Could not reach backend (BACKEND_INTERNAL_URL)." },
       { status: 502 }

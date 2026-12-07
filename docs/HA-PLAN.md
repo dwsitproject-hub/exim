@@ -119,3 +119,20 @@ Corrections to the audit while implementing:
 - The draft folder is a separate NAS folder (`/mnt/synology/EXIM/Drafts`) so drafts stay out of the filing root, as the code intends.
 
 Not done yet: rate-limit store (kept per node, D-3), staging alignment (R10), `TRUST_PROXY=2` verification on a real ALB, pilot scripts (`preflight.sh`, `copy-db.sh`, `release.sh` from PM's `deploy/zone-b-pilot/`).
+
+### Local two-node run (Docker: Postgres 16, two backends, frontend), results
+
+| Check | Result |
+|-------|--------|
+| `npm run ha-check` | 9/9 |
+| Two migration runners at once | one applies, one skips, both succeed |
+| Draft written on node 1, read on node 2 | pass (shared volume) |
+| Requests spread over both backends (via LB) | 20 / 20 |
+| GET through the frontend while one backend is stopped | 80/80 OK |
+| POST (login) through the frontend with one backend down | 10/10 OK; wrong password still returns 401, both down returns 502 |
+| Weak or default JWT secret with `REQUIRE_STRONG_SECRETS=true` | refuses to start |
+| PO polling across two nodes | 1 run per minute (before the `job_last_run` claim: 2 per minute) |
+
+Bugs found by this run and fixed: (1) locks alone ran each interval job once per node; added the `job_last_run` claim; (2) the frontend proxy did not retry POST when a backend name did not resolve (`EAI_AGAIN`); (3) the proxy took only one backend address; it now accepts `BACKEND_INTERNAL_URLS`.
+
+Not covered locally: DHM sync and ETA reminder jobs, a request that is in flight when a node stops, ApsaraDB TLS with the CA file, the Synology, the ALB, SSO.

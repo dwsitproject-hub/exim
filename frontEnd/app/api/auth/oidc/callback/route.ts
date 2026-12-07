@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
+import { orderedUpstreams, parseBackendUrls, wasNotSent } from "@/lib/backend-upstreams";
 
 export const dynamic = "force-dynamic";
 
@@ -13,17 +14,15 @@ export const dynamic = "force-dynamic";
  * the PKCE token exchange and set auth cookies.
  */
 export async function GET(req: NextRequest): Promise<NextResponse> {
-  const backendBase = process.env.BACKEND_INTERNAL_URL?.replace(/\/$/, "");
-  if (!backendBase) {
+  const bases = parseBackendUrls();
+  if (bases.length === 0) {
     return NextResponse.json(
-      { success: false, message: "BACKEND_INTERNAL_URL is not set." },
+      { success: false, message: "BACKEND_INTERNAL_URL (or BACKEND_INTERNAL_URLS) is not set." },
       { status: 503 }
     );
   }
 
   const url = new URL(req.url);
-  const target = `${backendBase}/api/v1/auth/oidc/callback${url.search}`;
-
   const forwardHeaders = new Headers();
   req.headers.forEach((value, key) => {
     const k = key.toLowerCase();
@@ -31,19 +30,23 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     forwardHeaders.set(key, value);
   });
 
-  let upstream: Response;
-  try {
-    upstream = await fetch(target, {
-      method: "GET",
-      headers: forwardHeaders,
-      redirect: "manual",
-      cache: "no-store",
-    });
-  } catch {
-    return NextResponse.json(
-      { success: false, message: "Could not reach backend." },
-      { status: 502 }
-    );
+  // HA: try each backend address; the callback is a GET, so moving to the next one after a connect failure is safe.
+  let upstream: Response | null = null;
+  for (const base of orderedUpstreams(bases)) {
+    try {
+      upstream = await fetch(`${base}/api/v1/auth/oidc/callback${url.search}`, {
+        method: "GET",
+        headers: forwardHeaders,
+        redirect: "manual",
+        cache: "no-store",
+      });
+      break;
+    } catch (err) {
+      if (!wasNotSent(err) && bases.length === 1) break;
+    }
+  }
+  if (!upstream) {
+    return NextResponse.json({ success: false, message: "Could not reach backend." }, { status: 502 });
   }
 
   const outHeaders = new Headers();

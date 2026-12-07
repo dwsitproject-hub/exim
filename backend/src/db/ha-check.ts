@@ -67,6 +67,18 @@ async function main(): Promise<void> {
     assert(r.ran, "job did not run with locks disabled");
   });
 
+  await check("interval jobs run once per interval across nodes", async () => {
+    await pool.query("DELETE FROM job_last_run WHERE job_key = $1", [JOB_LOCK_KEYS.coupaIngest]);
+    const first = await withJobLock(JOB_LOCK_KEYS.coupaIngest, async () => 1, { enabled: true, minIntervalMs: 1000 });
+    const second = await withJobLock(JOB_LOCK_KEYS.coupaIngest, async () => 2, { enabled: true, minIntervalMs: 1000 });
+    assert(first.ran, "first node did not run");
+    assert(!second.ran, "second node ran inside the same interval");
+    await new Promise((r) => setTimeout(r, 900)); // > 80% of the interval
+    const third = await withJobLock(JOB_LOCK_KEYS.coupaIngest, async () => 3, { enabled: true, minIntervalMs: 1000 });
+    assert(third.ran, "job did not run again in the next interval");
+    await pool.query("DELETE FROM job_last_run WHERE job_key = $1", [JOB_LOCK_KEYS.coupaIngest]);
+  });
+
   await check("migration lock is exclusive", async () => {
     const a = await pool.connect();
     const b = await pool.connect();
