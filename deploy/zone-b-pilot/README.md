@@ -23,7 +23,8 @@ Scripts (run from `deploy/zone-b-pilot/` in the checkout; they need `bash`, `doc
 
 - [ ] Infra: free ports and a `/24` for EOS on each Zone B server (never `172.16.0.0/12`); servers started **empty** (nothing cloned from Zone A)
 - [ ] Infra: NAT/Internet from Zone B; route to the staging RDS; ApsaraDB CA file
-- [ ] DBA: an `eos_pilot` database allowed on the **staging** RDS, an account that can create it, and a **read-only** account on the production database for the dump
+- [ ] **Using the existing staging DB (`eos_staging`)?** Skip the DBA item below and Step 2 (`copy-db.sh`): put the staging `DATABASE_URL` in `backend.env`. See "Using the staging database" at the end.
+- [ ] DBA (own-copy option only): an `eos_pilot` database allowed on the **staging** RDS, an account that can create it, and a **read-only** account on the production database for the dump
 - [ ] Network/Infra (optional for a first run): Synology route from Zone B and two folders with a `.eos-mount` file. Without it set `STORAGE_REQUIRE_MOUNT=false` in `compose.env`; shared-file behaviour is then not proven.
 
 ## Steps
@@ -67,7 +68,7 @@ chmod 600 /opt/eos-pilot/*.env
 
 ## Rules the scripts enforce
 
-- The pilot database must be named `eos_pilot*`; the source of `copy-db.sh` must not be.
+- The pilot database must be named `eos_pilot*` or be the staging database `eos_staging*`; the source of `copy-db.sh` must not be.
 - `PO_POLLING_ENABLED`, `DHM_ENABLED`, `COUPA_STAGING_INTEGRATION_ENABLED`, `ETA_REMINDER_ENABLED` must be `false`; `OIDC_*` empty; `SMTP_HOST=mailpit`.
 - The files folder must be a pilot folder, not the production share.
 - Settings live in `/opt/eos-pilot/`, never in Git; the code checkout is separate, so `git pull` never overwrites them.
@@ -75,3 +76,13 @@ chmod 600 /opt/eos-pilot/*.env
 ## Roll back
 
 `./release.sh be --rollback` (or `fe`) puts the previous image back. Database migrations are not rolled back; the pilot database is disposable, so `copy-db.sh --recreate` resets it.
+
+## Using the staging database (eos_staging) instead of a copy
+
+Set `DATABASE_URL` in `backend.env` to the staging RDS database and skip `copy-db.sh`. Everything else is the same. What changes:
+
+- The pilot shares data with the staging app. Keep `PO_POLLING_ENABLED`, `DHM_ENABLED`, `COUPA_STAGING_INTEGRATION_ENABLED`, `ETA_REMINDER_ENABLED` = `false`, otherwise pilot and staging both run jobs and send mail. Preflight enforces this.
+- `release.sh be` runs migrations on staging (adds `097_job_last_run`; additive and harmless to the staging app). Do not run it while staging is being released.
+- `create-pilot-user.sh` adds one admin user to staging; delete it afterwards.
+- `cleanup.sh be` removes containers, images and dumps but never drops the staging database.
+- Tester writes (shipments, uploads) land in staging data; use test records only, and use the pilot NAS folders, not the staging ones.

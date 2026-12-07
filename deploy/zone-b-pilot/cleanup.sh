@@ -18,8 +18,12 @@ DB=""; URL=""
 if [[ "$ROLE" == "be" ]]; then
   URL="$(env_get "$PILOT_DIR/backend.env" DATABASE_URL)"
   DB="$(db_name "$URL")"
-  [[ "$DB" == eos_pilot* ]] || die "refusing: backend.env points at '$DB', not an eos_pilot* database"
-  printf 'This will DROP database "%s" on %s and remove the pilot containers, images and dumps.\n' "$DB" "$(db_hostport "$URL" | tr ' ' ':')"
+  [[ "$DB" == eos_pilot* || "$DB" == eos_staging* ]] || die "refusing: backend.env points at '$DB', not an eos_pilot* or eos_staging* database"
+  if [[ "$DB" == eos_pilot* ]]; then
+    printf 'This will DROP database "%s" on %s and remove the pilot containers, images and dumps.\n' "$DB" "$(db_hostport "$URL" | tr ' ' ':')"
+  else
+    printf 'Staging database "%s" is NOT dropped. This removes the pilot containers, images and dumps only.\n' "$DB"
+  fi
   read -r -p "Type the database name to confirm: " typed
   [[ "$typed" == "$DB" ]] || die "name did not match; nothing was removed"
 else
@@ -32,9 +36,13 @@ dc "$ROLE" down --remove-orphans --volumes || true
 if [[ "$ROLE" == "be" ]]; then
   log "removing images eos-backend:*"
   docker images --format '{{.Repository}}:{{.Tag}}' | grep '^eos-backend:' | xargs -r docker rmi -f || true
-  log "dropping database $DB"
-  ADMIN="${DEST_ADMIN_DATABASE_URL:-$(db_with_name "$URL" postgres)}"
-  psql_url "$ADMIN" -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS \"${DB}\" WITH (FORCE)"
+  if [[ "$DB" == eos_pilot* ]]; then
+    log "dropping database $DB"
+    ADMIN="${DEST_ADMIN_DATABASE_URL:-$(db_with_name "$URL" postgres)}"
+    psql_url "$ADMIN" -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS \"${DB}\" WITH (FORCE)"
+  else
+    log "staging database $DB kept (not dropped)"
+  fi
   log "deleting dumps"
   rm -rf "$PILOT_DIR/dumps"
 else

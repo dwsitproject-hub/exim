@@ -65,7 +65,9 @@ check_isolation_be() {
   url="$(env_get "$BACKEND_ENV" DATABASE_URL)"
   if [[ -z "$url" ]]; then fail "DATABASE_URL is empty"; else
     db="$(db_name "$url")"
-    if [[ "$db" == eos_pilot* ]]; then pass "database is a pilot database ($db)"; else fail "DATABASE_URL points at '$db'; the pilot may only use a database named eos_pilot*"; fi
+    if [[ "$db" == eos_pilot* ]]; then pass "database is a pilot database ($db)"
+    elif [[ "$db" == eos_staging* ]]; then pass "database is the STAGING database ($db): shared with the staging app, never dropped by cleanup"
+    else fail "DATABASE_URL points at ; the pilot may only use eos_pilot* or the staging database eos_staging*"; fi
   fi
   for flag in PO_POLLING_ENABLED DHM_ENABLED COUPA_STAGING_INTEGRATION_ENABLED; do
     if [[ "$(env_get "$BACKEND_ENV" "$flag" | tr '[:upper:]' '[:lower:]')" == "true" ]]; then fail "$flag=true would call a real partner system; set it to false"; fi
