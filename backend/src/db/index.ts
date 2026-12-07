@@ -19,7 +19,7 @@ export function resolvePoolSsl(): PoolSslOptions {
     url: config.database.url,
     ssl: config.database.ssl,
     sslRejectUnauthorized: config.database.sslRejectUnauthorized,
-    ca: caPath ? readFileSync(caPath, "utf-8") : undefined,
+    ca: caPath && config.database.ssl !== false ? readFileSync(caPath, "utf-8") : undefined,
   });
 }
 

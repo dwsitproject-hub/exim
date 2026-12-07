@@ -47,6 +47,7 @@ Branch `feat/ha-zone-b`. Details in [HA-PLAN.md](HA-PLAN.md). Tick in order; do 
 - [ ] **Gate:** repeat on staging (real DB, DHM and ETA jobs, in-flight request during stop); local run passed
 
 ## Phase 3 — Isolated Zone B pilot
+> Scripts: `deploy/zone-b-pilot/` (see its README). Order: `preflight.sh` → `copy-db.sh` → `release.sh be` → `create-pilot-user.sh` → `release.sh fe` → `run-checks.sh all` → `cleanup.sh`. Verified locally end to end (two backends + frontend, 80/80 failover, DB-drop, rollback, cleanup); not yet run on Zone B.
 - [ ] `docker ps -a` and `crontab -l` clean on both Zone B nodes
 - [ ] Repo cloned to `/opt/EOS`, `feat/ha-zone-b` checked out
 - [ ] `/opt/eos-pilot/` settings filled (no secrets in Git; no production secrets copied)

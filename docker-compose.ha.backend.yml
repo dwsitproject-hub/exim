@@ -35,7 +35,7 @@ x-backend: &backend
     JWT_REFRESH_EXPIRES_IN: ${JWT_REFRESH_EXPIRES_IN:-4h}
     # HA behaviour
     JOB_LOCKS_ENABLED: "true"
-    REQUIRE_STRONG_SECRETS: "true"
+    REQUIRE_STRONG_SECRETS: ${REQUIRE_STRONG_SECRETS:-true}
     RUN_MIGRATIONS_ON_START: "false"
     BACKEND_API_ONLY: "true"
     PG_POOL_MAX: ${PG_POOL_MAX:-10}
@@ -43,7 +43,7 @@ x-backend: &backend
     DATABASE_SSL_CA_PATH: ${DATABASE_SSL_CA_PATH:-/certs/apsaradb-ca.pem}
     SHUTDOWN_TIMEOUT_MS: ${SHUTDOWN_TIMEOUT_MS:-25000}
     # Shared storage: same NAS folders on every node in both zones. Marker file .eos-mount must exist in both.
-    STORAGE_REQUIRE_MOUNT: "true"
+    STORAGE_REQUIRE_MOUNT: ${STORAGE_REQUIRE_MOUNT:-true}
     STORAGE_LOCAL_PATH: /mnt/synology/EXIM/Import
     STORAGE_DRAFT_LOCAL_PATH: /mnt/synology/EXIM/Drafts
   volumes:

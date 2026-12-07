@@ -1,0 +1,10 @@
+# Pilot-only overlay for the backend (added by dc.sh / lib.sh when role=be).
+# Mailpit catches every e-mail the app sends, so no real user receives a test mail. Its web UI listens on
+# 127.0.0.1 only (use an SSH tunnel to look at it). Point the backend at it with SMTP_HOST=mailpit, SMTP_PORT=1025.
+services:
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"
+    networks: [eos]
