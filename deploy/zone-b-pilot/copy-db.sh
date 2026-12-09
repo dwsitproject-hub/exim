@@ -48,11 +48,27 @@ log "dump size: $(du -h "$DUMP" | cut -f1)"
 log "restoring into $DEST_DB (stops on the first real error)"
 gunzip -c "$DUMP" | psql_url "$DEST" -v ON_ERROR_STOP=1 -q -o /dev/null
 
-log "clearing copied login sessions"
-psql_url "$DEST" -v ON_ERROR_STOP=1 -c "TRUNCATE refresh_tokens"
+log "making the copy harmless: clearing sign-in sessions and e-mailed links of the real users"
+# EOS sends mail directly (no outgoing queue to empty) and every outward job is switched off by env flags
+# (checked by preflight). What the copy still carries are live credentials of real people: sessions, e-mail
+# verification links and password-reset links. None of them may work in the pilot.
+for t in refresh_tokens email_verification_tokens password_reset_tokens; do
+  psql_url "$DEST" -v ON_ERROR_STOP=1 -c "TRUNCATE $t" >/dev/null
+  printf '        %s emptied\n' "$t"
+done
 
-log "row counts (sanity):"
-psql_url "$DEST" -At -c "SELECT 'users', count(*) FROM users UNION ALL SELECT 'shipments', count(*) FROM shipments" | sed 's/^/        /'
+log "row counts, production vs copy (compare; a few rows of drift are normal if production is busy)"
+count_rows() { # count_rows URL TABLE -> number, or n/a
+  psql_url "$1" -At -c "SELECT (xpath('/row/c/text()', query_to_xml('SELECT count(*) AS c FROM $2', false, true, '')))[1]::text" 2>/dev/null | tr -d '[:space:]' | grep -E '^[0-9]+$' || printf 'n/a'
+}
+MISMATCH=0
+printf '        %-34s %12s %12s\n' table production copy
+for t in users shipments purchase_orders shipment_documents notifications syncera_po_integration_events dhm_webhook_deliveries; do
+  sc="$(count_rows "$SRC" "$t")"; dc_="$(count_rows "$DEST" "$t")"
+  flag=""; if [[ "$sc" != "$dc_" ]]; then flag="  <-- differs"; MISMATCH=1; fi
+  printf '        %-34s %12s %12s%s\n' "$t" "$sc" "$dc_" "$flag"
+done
+if (( MISMATCH == 1 )); then warn "some counts differ; re-run with --recreate if the difference is large"; else pass_note="counts match"; log "$pass_note"; fi
 
 if [[ "${KEEP_DUMP:-0}" == "1" ]]; then warn "dump kept at $DUMP (delete it when done)"; else rm -f "$DUMP"; log "dump deleted"; fi
 log "done. Next: ./release.sh be   (runs migrations once, then starts the backends)"

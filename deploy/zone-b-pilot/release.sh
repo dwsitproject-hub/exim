@@ -26,12 +26,13 @@ svc_port() { if [[ "$1" == "backend" ]]; then port_of BACKEND_PORT; else port_of
 rollout_be() {
   local tag="$1" svc port
   export EOS_IMAGE_TAG="$tag"
-  dc be up -d --no-deps mailpit   # catches all test e-mail; left alone if already running
+  # The mail catcher runs on ONE backend server; the other zone points SMTP_HOST at it by address.
+  if [[ "$(env_get "$PILOT_DIR/backend.env" SMTP_HOST)" == "mailpit" ]]; then dc be up -d --no-deps mailpit; fi
   for svc in $(be_services); do
     port="$(svc_port "$svc")"
     log "replacing $svc (port $port) with image $IMAGE:$tag"
     dc be up -d --no-deps --force-recreate "$svc"
-    if ! wait_http "http://127.0.0.1:$port/api/v1/health/ready" 120; then
+    if ! wait_http "http://$(bind_host):$port/api/v1/health/ready" 120; then
       warn "$svc did not become ready in 120 s; the other backend is untouched."
       warn "logs: docker compose -p eos-pilot-be logs $svc   |   roll back: ./release.sh be --rollback"
       exit 1
@@ -44,7 +45,7 @@ rollout_fe() {
   local tag="$1"
   export EOS_IMAGE_TAG="$tag"
   dc fe up -d --no-deps --force-recreate frontend
-  wait_http "http://127.0.0.1:$(port_of FRONTEND_PORT)/health" 90 || die "frontend did not become healthy"
+  wait_http "http://$(bind_host):$(port_of FRONTEND_PORT)/health" 90 || die "frontend did not become healthy"
   log "frontend healthy"
 }
 

@@ -1,5 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { isIdempotent, orderedUpstreams, parseBackendUrls, wasNotSent } from "@/lib/backend-upstreams";
+import {
+  isIdempotent,
+  markFailure,
+  markSuccess,
+  orderedUpstreams,
+  parseBackendUrls,
+  wasNotSent,
+} from "@/lib/backend-upstreams";
 
 /** Avoid stale dashboard/report data when query string (month, year, etc.) changes. */
 export const dynamic = "force-dynamic";
@@ -95,6 +102,8 @@ async function proxy(req: NextRequest, pathSegments: string[]): Promise<NextResp
     const last = i === candidates.length - 1;
     try {
       const res = await fetch(buildTarget(candidates[i]!, pathSegments, url.search), init);
+      if (RETRY_STATUSES.has(res.status)) markFailure(candidates[i]!);
+      else markSuccess(candidates[i]!);
       if (!last && isIdempotent(method) && RETRY_STATUSES.has(res.status)) {
         await res.body?.cancel();
         continue;
@@ -102,6 +111,7 @@ async function proxy(req: NextRequest, pathSegments: string[]): Promise<NextResp
       upstream = res;
       break;
     } catch (err) {
+      markFailure(candidates[i]!);
       // Never reached a backend: any method may move on. Otherwise (reset mid-request) only idempotent ones.
       const retryable = wasNotSent(err) || isIdempotent(method);
       if (last || !retryable) break;

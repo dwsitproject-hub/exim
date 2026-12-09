@@ -10,6 +10,8 @@
 #   - backend serves /api/v1 only; ready check fails when DB or the NAS mount is missing
 #   - settings live OUTSIDE the code checkout (EOS_BACKEND_ENV, default /opt/eos/backend.env)
 #
+# BIND_ADDR = this server's own private IP (guideline: never 0.0.0.0 in a shared VPC). Default 0.0.0.0 = today's behaviour.
+#
 # One-off migration step (run once per release, before starting/replacing nodes):
 #   docker compose -f docker-compose.ha.backend.yml --env-file /opt/eos/compose.env \
 #     run --rm --no-deps -e RUN_MIGRATIONS_ON_START=true --entrypoint npm backend run migrate:prod
@@ -44,6 +46,8 @@ x-backend: &backend
     SHUTDOWN_TIMEOUT_MS: ${SHUTDOWN_TIMEOUT_MS:-25000}
     # Shared storage: same NAS folders on every node in both zones. Marker file .eos-mount must exist in both.
     STORAGE_REQUIRE_MOUNT: ${STORAGE_REQUIRE_MOUNT:-true}
+    # true = also require the folders to be on a network share (cifs/nfs); ready reports files: "cifs"
+    STORAGE_REQUIRE_NETWORK_FS: ${STORAGE_REQUIRE_NETWORK_FS:-false}
     STORAGE_LOCAL_PATH: /mnt/synology/EXIM/Import
     STORAGE_DRAFT_LOCAL_PATH: /mnt/synology/EXIM/Drafts
   volumes:
@@ -56,14 +60,14 @@ services:
   backend:
     <<: *backend
     ports:
-      - "${BACKEND_PORT:-13001}:3003"
+      - "${BIND_ADDR:-0.0.0.0}:${BACKEND_PORT:-13001}:3003"
 
   # Pilot only: second backend on the same host, to prove failover without a second server.
   backend-2:
     <<: *backend
     profiles: ["pilot-two"]
     ports:
-      - "${BACKEND_PORT_2:-13002}:3003"
+      - "${BIND_ADDR:-0.0.0.0}:${BACKEND_PORT_2:-13002}:3003"
 
 networks:
   eos:

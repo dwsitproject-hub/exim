@@ -67,7 +67,7 @@ check_isolation_be() {
     db="$(db_name "$url")"
     if [[ "$db" == eos_pilot* ]]; then pass "database is a pilot database ($db)"
     elif [[ "$db" == eos_staging* ]]; then pass "database is the STAGING database ($db): shared with the staging app, never dropped by cleanup"
-    else fail "DATABASE_URL points at ; the pilot may only use eos_pilot* or the staging database eos_staging*"; fi
+    else fail "DATABASE_URL points at '$db'; the pilot may only use eos_pilot* or the staging database eos_staging*"; fi
   fi
   for flag in PO_POLLING_ENABLED DHM_ENABLED COUPA_STAGING_INTEGRATION_ENABLED; do
     if [[ "$(env_get "$BACKEND_ENV" "$flag" | tr '[:upper:]' '[:lower:]')" == "true" ]]; then fail "$flag=true would call a real partner system; set it to false"; fi
@@ -75,7 +75,16 @@ check_isolation_be() {
   if [[ "$(env_get "$BACKEND_ENV" ETA_REMINDER_ENABLED | tr '[:upper:]' '[:lower:]')" == "false" ]]; then pass "ETA reminder explicitly off"; else fail "set ETA_REMINDER_ENABLED=false (it defaults to true)"; fi
   if [[ -z "$(env_get "$BACKEND_ENV" OIDC_DISCOVERY_URL)$(env_get "$BACKEND_ENV" OIDC_CLIENT_ID)$(env_get "$BACKEND_ENV" OIDC_REDIRECT_URI)" ]]; then pass "Hub SSO off (local sign-in only)"; else fail "OIDC_* must be empty in the pilot (the Hub only knows production redirect URLs)"; fi
   local smtp; smtp="$(env_get "$BACKEND_ENV" SMTP_HOST)"
-  if [[ "$smtp" == "mailpit" ]]; then pass "mail goes to Mailpit"; else fail "SMTP_HOST must be 'mailpit' (is '${smtp:-unset}'); no real user may get a test e-mail"; fi
+  local smtp_port; smtp_port="$(env_get "$BACKEND_ENV" SMTP_PORT)"; smtp_port="${smtp_port:-1025}"
+  if [[ "$smtp" == "mailpit" ]]; then
+    pass "mail goes to the Mailpit on this server"
+  elif [[ "$smtp" =~ ^(10\.|172\.(1[6-9]|2[0-9]|3[01])\.|192\.168\.) ]]; then
+    # The other zone's backend uses the one shared catcher on the first backend server, by private address.
+    if (exec 3<>"/dev/tcp/$smtp/$smtp_port") 2>/dev/null; then pass "mail goes to the shared Mailpit at $smtp:$smtp_port (reachable)"
+    else fail "shared Mailpit $smtp:$smtp_port not reachable: start the first backend server, set MAILPIT_SMTP_BIND there, allow TCP $smtp_port from this server"; fi
+  else
+    fail "SMTP_HOST must be 'mailpit' or the private address of the shared Mailpit (is '${smtp:-unset}'); no real user may get a test e-mail"
+  fi
   local sec; sec="$(env_get "$BACKEND_ENV" JWT_ACCESS_SECRET)"
   if (( ${#sec} >= 32 )); then pass "JWT secret set (${#sec} chars)"; else fail "JWT_ACCESS_SECRET must be at least 32 characters, generated for the pilot (never copied from production)"; fi
   local mount; mount="$(env_get "$COMPOSE_ENV" STORAGE_HOST_MOUNT)"

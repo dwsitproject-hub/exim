@@ -57,6 +57,9 @@ dc() {
   docker compose -p "eos-pilot-$role" "${files[@]}" --env-file "$PILOT_DIR/compose.env" "$@"
 }
 
+# bind_host -> address this server answers on for itself (BIND_ADDR, else loopback)
+bind_host() { local b; b="$(env_get "$PILOT_DIR/compose.env" BIND_ADDR)"; if [[ -z "$b" || "$b" == "0.0.0.0" ]]; then printf 127.0.0.1; else printf '%s' "$b"; fi; }
+
 # db_name URL -> database name (no query string)
 db_name() { local u="${1##*/}"; printf '%s' "${u%%\?*}"; }
 # db_hostport URL -> host and port, space separated

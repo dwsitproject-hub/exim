@@ -86,3 +86,21 @@ Set `DATABASE_URL` in `backend.env` to the staging RDS database and skip `copy-d
 - `create-pilot-user.sh` adds one admin user to staging; delete it afterwards.
 - `cleanup.sh be` removes containers, images and dumps but never drops the staging database.
 - Tester writes (shipments, uploads) land in staging data; use test records only, and use the pilot NAS folders, not the staging ones.
+
+## Layout from guideline v4: one backend per server, Zone A Test + Zone B
+
+The guideline runs **one** backend container on each backend server (BE Zone A Test 172.28.85.51, BE Zone B 172.28.96.51) and one frontend on each frontend server (172.28.85.50, 172.28.96.50). Two backends on one server (`PILOT_TWO=true`) is only the fallback while Zone A Test is not available.
+
+Per server, in `/opt/eos-pilot/compose.env`:
+
+- `PILOT_TWO=false`
+- `BIND_ADDR=<this server's own private IP>`: ports are published on that address only, not on every interface. Never copy this value from the other server (the container would exit with code 255).
+- BE Zone B (first backend server): `MAILPIT_SMTP_BIND=172.28.96.51` and `SMTP_HOST=mailpit`. This server runs the one shared mail catcher.
+- BE Zone A Test: `SMTP_HOST=172.28.96.51` in `backend.env`, `MAILPIT_SMTP_BIND` left at `127.0.0.1` (no Mailpit here). Security group: allow TCP 1025 on BE Zone B from 172.28.85.51 only. Preflight checks that the catcher answers.
+- Both backends: the same `JWT_ACCESS_SECRET`, the same `DATABASE_URL`, each with its own `BIND_ADDR`.
+- Frontends: `BACKEND_INTERNAL_URLS=http://172.28.92.68:<listener-port>,http://172.28.103.207:<listener-port>` (the ALB internal listener in both zones). Before the ALB exists, point it at the two backends directly. An address that fails twice is skipped for 10 s; a failed GET goes to the next address, a POST is re-sent only if nothing reached a backend.
+- Files: once the folders are the Synology share, set `STORAGE_REQUIRE_NETWORK_FS=true`. `/api/v1/health/ready` then also checks the file system type from `/proc/self/mountinfo` and reports it (`"files":"cifs"`); a local folder that only has the marker file is rejected. Keep it `false` while testing with local folders.
+
+`release.sh` waits on the bind address, so it works with `BIND_ADDR` set. Release one server at a time (drain it in the ALB first: weight 0, wait 30 s).
+
+`copy-db.sh` now also empties `email_verification_tokens` and `password_reset_tokens` (live links of real users) next to `refresh_tokens`, and prints row counts, production against the copy. EOS sends mail directly and has no outgoing queue to empty; every outward job is switched off by the env flags that preflight enforces.

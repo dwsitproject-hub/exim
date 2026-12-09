@@ -100,3 +100,11 @@ Branch `feat/ha-zone-b`. Details in [HA-PLAN.md](HA-PLAN.md). Tick in order; do 
 - [ ] Confirm backend keep-alive (80 s) against the real ALB idle timeout (75 s)
 - [ ] Check `PG_POOL_MAX x nodes` against RDS `max_connections`
 - [ ] Check whether EOS sends e-mail; if so add a mail catcher to the pilot
+
+## Guideline v4 alignment (rev 56, 8 Dec)
+- [x] BIND_ADDR: ports published on the server private IP (default 0.0.0.0 keeps today)
+- [x] One backend per server layout (PILOT_TWO=false) and shared Mailpit across zones (preflight checks reachability)
+- [x] Frontend proxy skips an address for 10 s after 2 failures (max_fails=2, fail_timeout=10s); idle sockets close after about 4 s, below the ALB 75 s
+- [x] /health/ready can require a network file system and reports it (STORAGE_REQUIRE_NETWORK_FS)
+- [x] copy-db: sign-in and e-mail links cleared, row counts shown
+- [ ] Still open: preflight route/fstab/max_connections checks, cross-zone ha-check, tests T2-T11 script, Zone A Test + Zone B runbook (Synology mount, ALB settings), docs/API-ROUTES.md, production cutover runbook

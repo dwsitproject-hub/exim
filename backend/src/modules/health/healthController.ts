@@ -51,6 +51,7 @@ export async function getReady(_req: Request, res: Response): Promise<void> {
     status: ready ? "ready" : "not_ready",
     database: dbOk ? "connected" : "disconnected",
     storage: storage.ok ? "ok" : storage.reason,
+    ...(storage.files ? { files: storage.files } : {}),
     timestamp: new Date().toISOString(),
   };
   if (ready) {

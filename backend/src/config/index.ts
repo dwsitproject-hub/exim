@@ -148,6 +148,12 @@ export const config = {
      */
     requireMount: (getEnvOptional("STORAGE_REQUIRE_MOUNT", "false") ?? "false").toLowerCase() === "true",
     mountMarker: getEnvOptional("STORAGE_MOUNT_MARKER", ".eos-mount") ?? ".eos-mount",
+    /**
+     * HA: when true (with requireMount), the two roots must also be a network file system (cifs/smb3/nfs),
+     * read from /proc/self/mountinfo. A marker file alone can be faked by a local folder; this cannot.
+     * /health/ready reports the type found, e.g. files: "cifs".
+     */
+    requireNetworkFs: (getEnvOptional("STORAGE_REQUIRE_NETWORK_FS", "false") ?? "false").toLowerCase() === "true",
   },
   log: {
     level: getEnvOptional("LOG_LEVEL", "info"),
