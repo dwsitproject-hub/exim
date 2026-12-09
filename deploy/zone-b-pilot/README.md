@@ -104,3 +104,27 @@ Per server, in `/opt/eos-pilot/compose.env`:
 `release.sh` waits on the bind address, so it works with `BIND_ADDR` set. Release one server at a time (drain it in the ALB first: weight 0, wait 30 s).
 
 `copy-db.sh` now also empties `email_verification_tokens` and `password_reset_tokens` (live links of real users) next to `refresh_tokens`, and prints row counts, production against the copy. EOS sends mail directly and has no outgoing queue to empty; every outward job is switched off by the env flags that preflight enforces.
+
+## Preflight, cross-zone proof and the guideline's tests T1 to T11
+
+**Preflight (`./preflight.sh be|fe`) now also checks** (Linux servers): the routes to an office address and to the Synology leave through the gateway and not a Docker bridge; no Docker network inside the office/site ranges (cloned from Zone A); `BIND_ADDR` is an address of this server; no non-pilot network mounts in `/etc/fstab`; Synology port 445 reachable; Docker Hub reachable; the database password is URL-safe (percent-encoded); and two backends x `PG_POOL_MAX` fit `max_connections`. Override the probe addresses with `PREFLIGHT_OFFICE_IP`, `SYNOLOGY_IP`, `PREFLIGHT_BACKEND_NODES`.
+
+**T1, cross-zone app checks** (on BE Zone B): `HA_NODE1=http://172.28.96.51:13001 HA_NODE2=http://172.28.85.51:13001 PILOT_USER=... PILOT_PASS=... ./run-checks.sh app` adds four checks to the nine single-node ones: both backends ready with the same file store, a sign-in on node 1 is accepted by node 2, a session saved by node 1 is refreshed by node 2 and back, and a sign-out on node 2 is seen by node 1 (13 of 13 expected).
+
+**Tests through the ALB.** Set `PILOT_ALB_URL` (the test hostname with a hosts-file line, or the ALB address plus `PILOT_ALB_HOST=eos-pilot.kpndomain.com`). They need only `curl`, so they run from an office laptop (git bash or WSL) or any server in the VPC.
+
+| Test | Command | Where |
+|------|---------|-------|
+| ALB spread (40 requests, optional `PILOT_ALB_ZONEB_URL` for the Zone B address) | `./run-checks.sh spread` | laptop |
+| T2 one frontend down | `./run-checks.sh outage fe` | on a frontend server; it stops the container for you and runs the loop |
+| T3 one backend down | `./run-checks.sh outage be` | on a backend server |
+| T4 every backend down (502 while down, 200 right after the start) | `./run-checks.sh outage be 30 1000` on both backend servers at the same time | both BE |
+| T5 Zone B outage (a few failures for at most about 8 s) | `outage fe 30 40` on FE Zone B and `outage be 30 40` on BE Zone B at the same time | FE + BE Zone B |
+| T6 database connections dropped | `./run-checks.sh dbdrop` | BE |
+| T7 files across zones | `./run-checks.sh files`, then `./run-checks.sh files-verify <name>` on the other backend (or `PILOT_PEER_SSH=user@host` for both steps), then upload a file in the app and list it on both | both BE |
+| T8 jobs run once | the jobs are off in the pilot; trigger them by hand if you enable one and check Mailpit and both backend logs (`./run-checks.sh mail`) | BE |
+| T9 users stay signed in | add `PILOT_USER` and `PILOT_PASS` to the loop or outage run: it then calls `/auth/me` signed in | any |
+| T10 backends closed to users | `PILOT_CLOSED_TARGETS="172.28.96.51:13001 172.28.85.51:13001 172.28.92.68:<listener-port> 172.28.103.207:<listener-port>" ./run-checks.sh closed` | **office laptop** |
+| T11 production untouched | `./run-checks.sh prod before` at the start, `./run-checks.sh prod after` at the end | every server |
+
+`./run-checks.sh loop 60` runs the request loop alone while you stop and start things by hand. Every run saves its output under `/opt/eos-pilot/results/` (or `./eos-pilot-local/results/` on a laptop) for the write-up.

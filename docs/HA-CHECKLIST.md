@@ -107,4 +107,7 @@ Branch `feat/ha-zone-b`. Details in [HA-PLAN.md](HA-PLAN.md). Tick in order; do 
 - [x] Frontend proxy skips an address for 10 s after 2 failures (max_fails=2, fail_timeout=10s); idle sockets close after about 4 s, below the ALB 75 s
 - [x] /health/ready can require a network file system and reports it (STORAGE_REQUIRE_NETWORK_FS)
 - [x] copy-db: sign-in and e-mail links cleared, row counts shown
-- [ ] Still open: preflight route/fstab/max_connections checks, cross-zone ha-check, tests T2-T11 script, Zone A Test + Zone B runbook (Synology mount, ALB settings), docs/API-ROUTES.md, production cutover runbook
+- [x] Preflight: routes, Docker networks in office ranges, BIND_ADDR, fstab mounts, Synology 445, Docker Hub, URL-safe DB password, connection budget
+- [x] Cross-zone ha-check (HA_NODE1/HA_NODE2): token and session shared, sign-out seen by the other node
+- [x] run-checks: loop, outage fe|be (T2-T5), spread, closed (T10), files (T7), prod before/after (T11)
+- [ ] Still open: Zone A Test + Zone B runbook (Synology mount, ALB settings), docs/API-ROUTES.md, production cutover runbook

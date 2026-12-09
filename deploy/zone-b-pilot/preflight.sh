@@ -176,6 +176,89 @@ check_clean_server() {
   if [[ -n "$free_gb" ]]; then (( free_gb >= 5 )) && pass "${free_gb} GB free for Docker" || fail "only ${free_gb} GB free for Docker (need 5+)"; fi
 }
 
+# Office and site ranges from the guideline's Environment reference (a Docker network inside any of them hides
+# the real network from this server: replies to the office go to the bridge instead of the gateway).
+OFFICE_RANGES=(172.30.0.0/16 172.31.0.0/16 172.23.0.0/16 172.16.0.0/16 10.1.1.0/24 10.10.10.0/24 192.168.100.0/29 192.168.1.0/24)
+
+check_host_network() {
+  have ip || { note "'ip' not found; host routes and Docker networks not checked"; return; }
+  local gw_note
+  # Routes the guideline's runbook (phase 2, step 2) says to check on every server: the Synology (backends) and an
+  # office laptop must leave through the vSwitch gateway on the real NIC, never through a Docker bridge.
+  local target label out
+  local -a targets=("${PREFLIGHT_OFFICE_IP:-172.30.61.190}|an office address")
+  [[ "$ROLE" == "be" ]] && targets+=("${SYNOLOGY_IP:-172.30.1.94}|the Synology")
+  for t in "${targets[@]}"; do
+    target="${t%%|*}"; label="${t##*|}"
+    out="$(ip route get "$target" 2>/dev/null | head -n 1)"
+    if [[ -z "$out" ]]; then fail "no route to $label ($target)"
+    elif grep -qE 'dev (br-|docker)' <<<"$out"; then fail "route to $label ($target) goes through a Docker bridge: $out. Remove the cloned Docker network, see the guideline phase 2 step 2"
+    else gw_note="$(grep -oE 'via [0-9.]+ dev [a-z0-9]+' <<<"$out" | head -n 1)"; pass "route to $label ($target): ${gw_note:-direct}"; fi
+  done
+  # Docker networks inside the office ranges (cloned from Zone A) or other 172.16/12 networks.
+  local net sub r bad_office=() bad_other=()
+  while read -r net; do
+    [[ -z "$net" || "$net" == eos-pilot-* ]] && continue
+    for sub in $(docker network inspect "$net" --format '{{range .IPAM.Config}}{{.Subnet}} {{end}}' 2>/dev/null); do
+      [[ "$sub" == *:* ]] && continue
+      local hit=0
+      for r in "${OFFICE_RANGES[@]}"; do if overlaps "$sub" "$r"; then bad_office+=("$net=$sub"); hit=1; break; fi; done
+      (( hit == 0 )) && overlaps "$sub" "172.16.0.0/12" && [[ "$net" != "bridge" ]] && bad_other+=("$net=$sub")
+    done
+  done < <(docker network ls --format '{{.Name}}' 2>/dev/null)
+  if (( ${#bad_office[@]} > 0 )); then fail "Docker networks inside the office/site ranges (hide the office; remove once the app is stopped): ${bad_office[*]}"; else pass "no Docker network inside the office ranges"; fi
+  (( ${#bad_other[@]} > 0 )) && note "Docker networks inside 172.16.0.0/12 (VPC range): ${bad_other[*]}"
+  # BIND_ADDR must be this server's own address.
+  local bind; bind="$(env_get "$COMPOSE_ENV" BIND_ADDR)"
+  if [[ -z "$bind" || "$bind" == "0.0.0.0" ]]; then
+    note "BIND_ADDR is not set: ports are published on every interface. Set it to this server's private IP"
+  elif [[ "$bind" == "127.0.0.1" ]]; then note "BIND_ADDR=127.0.0.1: reachable from this server only (fine for a local test, not behind the ALB)"
+  elif have hostname && grep -qw -- "$bind" <<<"$(hostname -I 2>/dev/null)"; then pass "BIND_ADDR $bind is an address of this server"
+  else fail "BIND_ADDR=$bind is not an address of this server ($(hostname -I 2>/dev/null | xargs)); a copied value from the other server makes the container exit"; fi
+  if [[ "$ROLE" == "be" ]]; then
+    # Cloned production mounts in /etc/fstab would mount at the next boot and let the pilot write into production.
+    local prod_mounts; prod_mounts="$(grep -E '^[^#]*[[:space:]](cifs|nfs|nfs4)[[:space:]]' /etc/fstab 2>/dev/null | grep -vi pilot || true)"
+    [[ -z "$prod_mounts" ]] && pass "no non-pilot network mounts in /etc/fstab" || fail "/etc/fstab has network mounts that are not pilot folders (cloned from Zone A?): $(echo "$prod_mounts" | awk '{print $2}' | tr '\n' ' ')"
+    local syno="${SYNOLOGY_IP:-172.30.1.94}"
+    if [[ "$(env_get "$COMPOSE_ENV" STORAGE_REQUIRE_MOUNT)" != "false" ]]; then
+      if timeout 5 bash -c "exec 3<>/dev/tcp/$syno/445" 2>/dev/null; then pass "Synology $syno:445 reachable"; else fail "Synology $syno:445 not reachable (route, security group, SMB)"; fi
+    fi
+  fi
+}
+
+# Two backends double the database connections: nodes x PG_POOL_MAX must fit the instance with room to spare.
+check_connection_budget() {
+  [[ "$ROLE" == "be" && -f "$BACKEND_ENV" ]] || return 0
+  local url pool nodes max budget
+  url="$(env_get "$BACKEND_ENV" DATABASE_URL)"; [[ -n "$url" ]] || return 0
+  pool="$(env_get "$COMPOSE_ENV" PG_POOL_MAX)"; pool="${pool:-10}"
+  nodes="${PREFLIGHT_BACKEND_NODES:-2}"
+  max="$(psql_url "$url" -Atc "SHOW max_connections" 2>/dev/null | tr -d '[:space:]')"
+  if [[ ! "$max" =~ ^[0-9]+$ ]]; then note "could not read max_connections from the database; check $nodes x PG_POOL_MAX=$pool by hand"; return; fi
+  budget=$(( nodes * pool ))
+  if (( budget > max - 5 )); then fail "$nodes backends x PG_POOL_MAX=$pool = $budget connections, but max_connections is $max"
+  elif (( budget * 2 > max )); then note "$nodes backends x PG_POOL_MAX=$pool = $budget of $max connections: other apps on this instance share the rest"
+  else pass "connection budget: $nodes x $pool = $budget of $max"; fi
+}
+
+# The database password goes into a URL: unencoded special characters break node-postgres
+# ("Cannot read properties of undefined (reading 'searchParams')").
+check_db_url_encoding() {
+  [[ "$ROLE" == "be" && -f "$BACKEND_ENV" ]] || return 0
+  local url rest cred pass_
+  url="$(env_get "$BACKEND_ENV" DATABASE_URL)"; [[ -n "$url" ]] || return 0
+  rest="${url#*://}"; cred="${rest%@*}"
+  [[ "$rest" == *@* && "$cred" == *:* ]] || return 0
+  pass_="${cred#*:}"
+  if [[ "$pass_" =~ ^([A-Za-z0-9._~-]|%[0-9A-Fa-f]{2})*$ ]]; then pass "database password is URL-safe"
+  else fail "DATABASE_URL password has characters that must be percent-encoded (@ : / ? # % space ...): encode it, e.g. node -e \"console.log(encodeURIComponent(process.argv[1]))\" 'the-password'"; fi
+}
+
+check_registry() {
+  local code; code="$(curl -sS -m 10 -o /dev/null -w '%{http_code}' https://registry-1.docker.io/v2/ 2>/dev/null || true)"
+  if [[ "$code" =~ ^(200|401)$ ]]; then pass "Docker Hub reachable (base images)"; else fail "Docker Hub not reachable (HTTP ${code:-none}); image builds will fail (SNAT entry?)"; fi
+}
+
 log "pre-flight for role '$ROLE' (settings in $PILOT_DIR, code in $REPO_DIR)"
 check_tools
 check_settings_files
@@ -183,6 +266,10 @@ check_settings_files
 check_ports
 check_subnet
 check_network
+check_registry
+check_host_network
+check_db_url_encoding
+check_connection_budget
 check_storage_be
 check_clean_server
 

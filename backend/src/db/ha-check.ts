@@ -26,6 +26,89 @@ function assert(cond: unknown, msg: string): void {
   if (!cond) throw new Error(msg);
 }
 
+type Reply = { status: number; json: any; cookies: Record<string, string> };
+
+async function call(base: string, path: string, init: { method?: string; headers?: Record<string, string>; body?: unknown } = {}): Promise<Reply> {
+  const res = await fetch(`${base.replace(/\/$/, "")}/api/v1${path}`, {
+    method: init.method ?? "GET",
+    headers: { "Content-Type": "application/json", ...(init.headers ?? {}) },
+    body: init.body === undefined ? undefined : JSON.stringify(init.body),
+    redirect: "manual",
+    signal: AbortSignal.timeout(15_000),
+  });
+  const cookies: Record<string, string> = {};
+  for (const c of res.headers.getSetCookie?.() ?? []) {
+    const [pair] = c.split(";");
+    const i = pair!.indexOf("=");
+    if (i > 0) cookies[pair!.slice(0, i)] = pair!.slice(i + 1);
+  }
+  let json: any = null;
+  try {
+    json = await res.json();
+  } catch {
+    /* not JSON */
+  }
+  return { status: res.status, json, cookies };
+}
+
+/**
+ * Cross-node checks (guideline test T1): run when HA_NODE1 and HA_NODE2 (base URLs of two backends, e.g.
+ * http://172.28.96.51:13001 and http://172.28.85.51:13001) and HA_USER / HA_PASS (a tester) are set.
+ * What one node saves, the other must read: sessions live in the database and tokens verify with the same secret.
+ */
+async function crossNodeChecks(): Promise<void> {
+  const n1 = process.env.HA_NODE1?.trim();
+  const n2 = process.env.HA_NODE2?.trim();
+  if (!n1 || !n2) return;
+  const user = process.env.HA_USER ?? "";
+  const pass = process.env.HA_PASS ?? "";
+
+  await check("cross-node: both backends ready and report the same file store", async () => {
+    const [a, b] = await Promise.all([call(n1, "/health/ready"), call(n2, "/health/ready")]);
+    assert(a.status === 200, `node 1 ready answered ${a.status}`);
+    assert(b.status === 200, `node 2 ready answered ${b.status}`);
+    assert(a.json?.data?.files === b.json?.data?.files, `file store differs: ${a.json?.data?.files} vs ${b.json?.data?.files}`);
+    return `files=${a.json?.data?.files ?? "n/a"}`;
+  });
+
+  if (!user || !pass) {
+    results.push({ name: "cross-node sign-in checks", ok: false, detail: "set HA_USER and HA_PASS (a pilot tester) to run them" });
+    return;
+  }
+
+  let access = "";
+  let refreshTok = "";
+  await check("cross-node: sign in on node 1, token accepted on node 2", async () => {
+    const login = await call(n1, "/auth/login", { method: "POST", body: { email: user, password: pass } });
+    assert(login.status === 200 || login.status === 201, `login on node 1 answered ${login.status}`);
+    access = login.cookies["eos_access"] ?? "";
+    refreshTok = login.cookies["eos_refresh"] ?? "";
+    assert(access && refreshTok, "login set no token cookies");
+    const me = await call(n2, "/auth/me", { headers: { Authorization: `Bearer ${access}` } });
+    assert(me.status === 200, `node 2 rejected the node 1 token (${me.status}); is JWT_ACCESS_SECRET identical on both?`);
+  });
+
+  await check("cross-node: session saved by node 1 is refreshed by node 2, and back", async () => {
+    assert(refreshTok, "no session from the previous check");
+    const r = await call(n2, "/auth/refresh", { method: "POST", body: { refresh_token: refreshTok } });
+    assert(r.status === 200, `node 2 could not refresh the node 1 session (${r.status}); sessions are not shared through the database`);
+    const access2 = r.cookies["eos_access"] ?? "";
+    const next = r.cookies["eos_refresh"] ?? "";
+    assert(access2 && next, "refresh set no token cookies");
+    const me = await call(n1, "/auth/me", { headers: { Authorization: `Bearer ${access2}` } });
+    assert(me.status === 200, `node 1 rejected the node 2 token (${me.status})`);
+    refreshTok = next;
+  });
+
+  await check("cross-node: sign-out on node 2 is seen by node 1", async () => {
+    assert(refreshTok, "no session from the previous check");
+    const out = await call(n2, "/auth/logout", { method: "POST", body: { refresh_token: refreshTok } });
+    assert(out.status === 200, `logout on node 2 answered ${out.status}`);
+    const again = await call(n1, "/auth/refresh", { method: "POST", body: { refresh_token: refreshTok } });
+    assert(again.status === 401 || again.status === 403, `node 1 still accepted a signed-out session (${again.status})`);
+  });
+}
+
 async function main(): Promise<void> {
   const pool = getPool();
 
@@ -109,6 +192,8 @@ async function main(): Promise<void> {
     const m = await checkStorageMount();
     assert(m.ok, m.ok ? "" : m.reason);
   });
+
+  await crossNodeChecks();
 
   let failed = 0;
   for (const r of results) {

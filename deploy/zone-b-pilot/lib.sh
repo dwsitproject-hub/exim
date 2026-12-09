@@ -80,7 +80,7 @@ db_with_name() {
 # environment (never on a command line), and the host network is used so private RDS names resolve.
 psql_url() { # psql_url URL [psql args...]
   local url="$1"; shift
-  docker run --rm -i -e PGURL="$url" --entrypoint sh "postgres:${PG_CLIENT_TAG}" -c 'exec psql "$PGURL" "$@"' sh "$@"
+  docker run --rm -i -e PGURL="$url" -e PGCONNECT_TIMEOUT=15 --entrypoint sh "postgres:${PG_CLIENT_TAG}" -c 'exec psql "$PGURL" "$@"' sh "$@"
 }
 pg_dump_url() { # pg_dump_url URL [args...]
   local url="$1"; shift
