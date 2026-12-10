@@ -68,7 +68,10 @@ export EOS_IMAGE_TAG="$TAG"
 if docker image inspect "$IMAGE:current" >/dev/null 2>&1; then docker tag "$IMAGE:current" "$IMAGE:prev"; log "kept previous image as $IMAGE:prev"; fi
 
 log "building $IMAGE:$TAG"
-dc "$ROLE" build
+# Both backend services use the same image tag: build it once (building both at the same time fails with
+# "image ... already exists"). A tag left over from a failed build is removed first (same error).
+docker rmi -f "$IMAGE:$TAG" >/dev/null 2>&1 || true
+if [[ "$ROLE" == "be" ]]; then dc be build backend; else dc "$ROLE" build; fi
 
 if [[ "$ROLE" == "be" ]]; then
   log "running migrations once (one-off container, takes the migration lock)"
