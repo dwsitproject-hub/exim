@@ -110,4 +110,7 @@ Branch `feat/ha-zone-b`. Details in [HA-PLAN.md](HA-PLAN.md). Tick in order; do 
 - [x] Preflight: routes, Docker networks in office ranges, BIND_ADDR, fstab mounts, Synology 445, Docker Hub, URL-safe DB password, connection budget
 - [x] Cross-zone ha-check (HA_NODE1/HA_NODE2): token and session shared, sign-out seen by the other node
 - [x] run-checks: loop, outage fe|be (T2-T5), spread, closed (T10), files (T7), prod before/after (T11)
-- [ ] Still open: Zone A Test + Zone B runbook (Synology mount, ALB settings), docs/API-ROUTES.md, production cutover runbook
+- [x] Runbook for Zone A Test + Zone B (phases 1-9, Synology mount, ALB settings): docs/HA-ZONE-RUNBOOK.md
+- [x] Route inventory with API Gateway candidates: docs/API-ROUTES.md
+- [x] Production cutover plan (job handover, drafts, DHM webhook hazards): docs/HA-PRODUCTION-CUTOVER.md
+- [ ] Still open: production release script; TRUST_PROXY hop count measured on the real path; decisions D3, D8-D11
