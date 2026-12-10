@@ -18,7 +18,7 @@ DB=""; URL=""
 if [[ "$ROLE" == "be" ]]; then
   URL="$(env_get "$PILOT_DIR/backend.env" DATABASE_URL)"
   DB="$(db_name "$URL")"
-  [[ "$DB" == eos_pilot* || "$DB" == eos_staging* ]] || die "refusing: backend.env points at '$DB', not an eos_pilot* or eos_staging* database"
+  [[ "$DB" == eos_pilot* || "$DB" == eos_staging* || ( -n "$(env_get "$PILOT_DIR/compose.env" STAGING_DB_NAME)" && "$DB" == "$(env_get "$PILOT_DIR/compose.env" STAGING_DB_NAME)" ) ]] || die "refusing: backend.env points at '$DB', not an eos_pilot* or eos_staging* database"
   if [[ "$DB" == eos_pilot* ]]; then
     printf 'This will DROP database "%s" on %s and remove the pilot containers, images and dumps.\n' "$DB" "$(db_hostport "$URL" | tr ' ' ':')"
   else

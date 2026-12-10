@@ -107,6 +107,8 @@ nano /opt/eos-pilot/backend.env
 | `EOS_SUBNET_FE`, `FRONTEND_PORT` | `192.168.254.0/24`, `8202` (not used on a backend server, but no `<...>` may remain) |
 | `MAILPIT_SMTP_BIND` | `172.28.96.51` (BE-B runs the shared mail catcher) |
 | `CORS_ORIGINS` | `http://172.28.96.50:8202,http://172.28.85.50:8202` (add the test host name in step 8) |
+| `STAGING_DB_NAME` | only if the staging database is not named `eos_staging*` (for example `eos`): its exact name |
+| `SHARED_SERVER` | `true` when other apps also run on this server |
 | `DATABASE_SSL` | `false` (staging has SSL off, so no CA file is needed) |
 | `STORAGE_HOST_MOUNT`, `DRAFT_HOST_MOUNT` | `/mnt/eos-pilot-nas/Import`, `/mnt/eos-pilot-nas/Drafts` (any folder whose name contains `pilot`) |
 | `TRUST_PROXY`, `COOKIE_SECURE`, `PG_POOL_MAX` | leave `2`, `false` (plain HTTP until the WAF), `10` |

@@ -66,8 +66,8 @@ check_isolation_be() {
   if [[ -z "$url" ]]; then fail "DATABASE_URL is empty"; else
     db="$(db_name "$url")"
     if [[ "$db" == eos_pilot* ]]; then pass "database is a pilot database ($db)"
-    elif [[ "$db" == eos_staging* ]]; then pass "database is the STAGING database ($db): shared with the staging app, never dropped by cleanup"
-    else fail "DATABASE_URL points at '$db'; the pilot may only use eos_pilot* or the staging database eos_staging*"; fi
+    elif [[ "$db" == eos_staging* || ( -n "$(env_get "$COMPOSE_ENV" STAGING_DB_NAME)" && "$db" == "$(env_get "$COMPOSE_ENV" STAGING_DB_NAME)" ) ]]; then pass "database is the STAGING database ($db): shared with the staging app, never dropped by cleanup"
+    else fail "DATABASE_URL points at '$db'; the pilot may only use eos_pilot* or the staging database eos_staging* (if the staging database has another name, set STAGING_DB_NAME=<that name> in compose.env; only for the staging RDS)"; fi
   fi
   for flag in PO_POLLING_ENABLED DHM_ENABLED COUPA_STAGING_INTEGRATION_ENABLED; do
     if [[ "$(env_get "$BACKEND_ENV" "$flag" | tr '[:upper:]' '[:lower:]')" == "true" ]]; then fail "$flag=true would call a real partner system; set it to false"; fi
@@ -88,7 +88,7 @@ check_isolation_be() {
   local sec; sec="$(env_get "$BACKEND_ENV" JWT_ACCESS_SECRET)"
   if (( ${#sec} >= 32 )); then pass "JWT secret set (${#sec} chars)"; else fail "JWT_ACCESS_SECRET must be at least 32 characters, generated for the pilot (never copied from production)"; fi
   local mount; mount="$(env_get "$COMPOSE_ENV" STORAGE_HOST_MOUNT)"
-  if [[ "$mount" == *pilot* ]]; then pass "files folder is a pilot folder ($mount)"; elif [[ "${ALLOW_SHARED_STORAGE:-0}" == "1" ]]; then note "STORAGE_HOST_MOUNT=$mount is not a pilot folder (ALLOW_SHARED_STORAGE=1)"; else fail "STORAGE_HOST_MOUNT ('${mount:-default}') must be its own pilot folder, never the production share"; fi
+  if [[ "${mount,,}" == *pilot* ]]; then pass "files folder is a pilot folder ($mount)"; elif [[ "${ALLOW_SHARED_STORAGE:-0}" == "1" ]]; then note "STORAGE_HOST_MOUNT=$mount is not a pilot folder (ALLOW_SHARED_STORAGE=1)"; else fail "STORAGE_HOST_MOUNT ('${mount:-default}') must be its own pilot folder, never the production share"; fi
 }
 
 check_ports() {
@@ -167,10 +167,12 @@ check_clean_server() {
   have docker || return 0
   local bad
   bad="$(docker ps -a --format '{{.Names}}' 2>/dev/null | grep -E 'prod|eos-backend-prod|eos-frontend-prod' || true)"
-  [[ -z "$bad" ]] && pass "no production-named containers on this server" || fail "production-named containers found (cloned from Zone A?): $(echo "$bad" | tr '\n' ' ')"
+  local shared; shared="$(env_get "$COMPOSE_ENV" SHARED_SERVER | tr '[:upper:]' '[:lower:]')"
+  local sf=fail; [[ "$shared" == "true" ]] && sf=note
+  [[ -z "$bad" ]] && pass "no production-named containers on this server" || $sf "production-named containers found$([[ $sf == note ]] && echo ' (SHARED_SERVER=true: other apps run here; the pilot never touches them)' || echo ' (cloned from Zone A?)'): $(echo "$bad" | tr '\n' ' ')"
   if have crontab; then
     local cr; cr="$(crontab -l 2>/dev/null | grep -vE '^\s*(#|$)' || true)"
-    [[ -z "$cr" ]] && pass "no cron entries for this user" || fail "crontab has entries (a clone of Zone A runs production jobs): $(echo "$cr" | head -3 | tr '\n' '|')"
+    [[ -z "$cr" ]] && pass "no cron entries for this user" || $sf "crontab has entries (a clone of Zone A runs production jobs; SHARED_SERVER=true makes this a warning): $(echo "$cr" | head -3 | tr '\n' '|')"
   fi
   if have systemctl && systemctl is-active --quiet nginx 2>/dev/null; then note "host nginx is running; make sure it carries no production vhost"; fi
   local free_gb; free_gb="$(df -Pk /var/lib/docker 2>/dev/null | awk 'NR==2 {print int($4/1024/1024)}')"
@@ -219,7 +221,10 @@ check_host_network() {
   if [[ "$ROLE" == "be" ]]; then
     # Cloned production mounts in /etc/fstab would mount at the next boot and let the pilot write into production.
     local prod_mounts; prod_mounts="$(grep -E '^[^#]*[[:space:]](cifs|nfs|nfs4)[[:space:]]' /etc/fstab 2>/dev/null | grep -vi pilot || true)"
-    [[ -z "$prod_mounts" ]] && pass "no non-pilot network mounts in /etc/fstab" || fail "/etc/fstab has network mounts that are not pilot folders (cloned from Zone A?): $(echo "$prod_mounts" | awk '{print $2}' | tr '\n' ' ')"
+    local sf=fail; [[ "$(env_get "$COMPOSE_ENV" SHARED_SERVER | tr '[:upper:]' '[:lower:]')" == "true" ]] && sf=note
+    local exim_mount; exim_mount="$(echo "$prod_mounts" | grep -i '/EXIM' || true)"
+    [[ -n "$exim_mount" ]] && fail "/etc/fstab mounts the EOS production folder (APPs/EXIM): $(echo "$exim_mount" | awk '{print $2}' | tr '\n' ' ')"
+    [[ -z "$prod_mounts" ]] && pass "no non-pilot network mounts in /etc/fstab" || $sf "/etc/fstab has network mounts that are not pilot folders (cloned from Zone A?): $(echo "$prod_mounts" | awk '{print $2}' | tr '\n' ' ')"
     local syno="${SYNOLOGY_IP:-172.30.1.94}"
     if [[ "$(env_get "$COMPOSE_ENV" STORAGE_REQUIRE_MOUNT)" != "false" ]]; then
       if timeout 5 bash -c "exec 3<>/dev/tcp/$syno/445" 2>/dev/null; then pass "Synology $syno:445 reachable"; else fail "Synology $syno:445 not reachable (route, security group, SMB)"; fi
