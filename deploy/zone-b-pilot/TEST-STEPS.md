@@ -125,6 +125,7 @@ The pilot's jobs are off. To prove "once", switch **one** job on in both backend
 ```bash
 # BE-B, then BE-A, one at a time (drain first)
 nano /opt/eos-pilot/backend.env      # ETA_REMINDER_ENABLED=true  and  LOG_LEVEL=debug
+echo 'PILOT_JOB_TEST=eta' >> /opt/eos-pilot/compose.env     # the preflight refuses a job switched on unless this is set
 bash release.sh be
 ```
 
@@ -135,7 +136,7 @@ docker logs eos-pilot-be-backend-1 --since 24h 2>&1 | grep -i -E 'Job skipped|ET
 ```
 
 Expected: the run happens on one backend; the other logs `Job skipped: lock held by another node` or `Job skipped: another node ran it this interval`.
-Each reminder e-mail appears **once** in Mailpit (T8). Afterwards set both flags back (`ETA_REMINDER_ENABLED=false`, `LOG_LEVEL=info`) and release again. Never switch
+Each reminder e-mail appears **once** in Mailpit (T8). Afterwards set both flags back (`ETA_REMINDER_ENABLED=false`, `LOG_LEVEL=info`), remove the `PILOT_JOB_TEST=eta` line from `compose.env` and release again. Never switch
 a job on while the old staging app runs against the same database.
 
 ## T8. E-mail sent once

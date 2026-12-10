@@ -72,7 +72,10 @@ check_isolation_be() {
   for flag in PO_POLLING_ENABLED DHM_ENABLED COUPA_STAGING_INTEGRATION_ENABLED; do
     if [[ "$(env_get "$BACKEND_ENV" "$flag" | tr '[:upper:]' '[:lower:]')" == "true" ]]; then fail "$flag=true would call a real partner system; set it to false"; fi
   done
-  if [[ "$(env_get "$BACKEND_ENV" ETA_REMINDER_ENABLED | tr '[:upper:]' '[:lower:]')" == "false" ]]; then pass "ETA reminder explicitly off"; else fail "set ETA_REMINDER_ENABLED=false (it defaults to true)"; fi
+  local eta; eta="$(env_get "$BACKEND_ENV" ETA_REMINDER_ENABLED | tr '[:upper:]' '[:lower:]')"
+  if [[ "$eta" == "false" ]]; then pass "ETA reminder explicitly off"
+  elif [[ "$eta" == "true" && "$(env_get "$COMPOSE_ENV" PILOT_JOB_TEST)" == "eta" ]]; then note "ETA reminder is ON for the T7 job test (PILOT_JOB_TEST=eta); its mail goes to Mailpit only. Switch it off again after the test"
+  else fail "set ETA_REMINDER_ENABLED=false (it defaults to true). For the T7 job test only, also set PILOT_JOB_TEST=eta in compose.env"; fi
   if [[ -z "$(env_get "$BACKEND_ENV" OIDC_DISCOVERY_URL)$(env_get "$BACKEND_ENV" OIDC_CLIENT_ID)$(env_get "$BACKEND_ENV" OIDC_REDIRECT_URI)" ]]; then pass "Hub SSO off (local sign-in only)"; else fail "OIDC_* must be empty in the pilot (the Hub only knows production redirect URLs)"; fi
   local smtp; smtp="$(env_get "$BACKEND_ENV" SMTP_HOST)"
   local smtp_port; smtp_port="$(env_get "$BACKEND_ENV" SMTP_PORT)"; smtp_port="${smtp_port:-1025}"
