@@ -95,6 +95,7 @@ check_ports() {
   local ports=() p
   if [[ "$ROLE" == "be" ]]; then ports+=("$(env_get "$COMPOSE_ENV" BACKEND_PORT)")
     [[ "$(env_get "$COMPOSE_ENV" PILOT_TWO | tr '[:upper:]' '[:lower:]')" == "true" ]] && ports+=("$(env_get "$COMPOSE_ENV" BACKEND_PORT_2)"); else ports+=("$(env_get "$COMPOSE_ENV" FRONTEND_PORT)"); fi
+  if [[ "$ROLE" == "be" && "$(env_get "$BACKEND_ENV" SMTP_HOST)" == "mailpit" ]]; then local mup; mup="$(env_get "$COMPOSE_ENV" MAILPIT_UI_PORT)"; ports+=("${mup:-8025}"); fi
   local listing=""
   if have ss; then listing="$(ss -ltn 2>/dev/null || true)"; elif have netstat; then listing="$(netstat -ltn 2>/dev/null || true)"; else note "neither ss nor netstat found; ports not checked"; return; fi
   for p in "${ports[@]}"; do
