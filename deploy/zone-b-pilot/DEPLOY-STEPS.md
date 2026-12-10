@@ -20,7 +20,7 @@ Commands for your PC are marked **(PC, PowerShell)**. Start each session with `h
 | FE Zone B / FE Zone A Test | 172.28.96.50 / 172.28.85.50 |
 | Backend port | 13201 |
 | Frontend port | 8202 |
-| ALB internal listener port | 13500 (to be assigned by Infra) |
+| ALB internal listener port | 13600 (to be assigned by Infra) |
 | ALB internal listener zone addresses | 172.28.92.68 and 172.28.103.207 |
 | Docker subnets (BE / FE) | 192.168.253.0/24 / 192.168.254.0/24 |
 | Test host name | eos-pilot.kpndomain.com |
@@ -243,7 +243,7 @@ When Infra has finished the items in INFRA-REQUEST.md, on **both frontends** (FE
 
 ```bash
 cd /opt/EOS/deploy/zone-b-pilot
-sed -i 's|^BACKEND_INTERNAL_URLS=.*|BACKEND_INTERNAL_URLS=http://172.28.92.68:13500,http://172.28.103.207:13500|' /opt/eos-pilot/frontend.env
+sed -i 's|^BACKEND_INTERNAL_URLS=.*|BACKEND_INTERNAL_URLS=http://172.28.92.68:13600,http://172.28.103.207:13600|' /opt/eos-pilot/frontend.env
 sed -i 's|^CORS_ORIGINS=.*|CORS_ORIGINS=http://172.28.96.50:8202,http://172.28.85.50:8202,http://eos-pilot.kpndomain.com|' /opt/eos-pilot/compose.env
 bash preflight.sh fe
 bash release.sh fe

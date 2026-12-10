@@ -12,7 +12,7 @@ Fill this in while you follow [TEST-STEPS.md](TEST-STEPS.md). Send it to the HA 
 | Database | staging (`eos_staging`) / own copy (`eos_pilot`) |
 | BE-B / BE-A | 172.28.96.51 / 172.28.85.51 |
 | FE-B / FE-A | 172.28.96.50 / 172.28.85.50 |
-| Ports (backend, frontend, internal listener) | 13201, 8202, 13500 (as confirmed by Infra: ) |
+| Ports (backend, frontend, internal listener) | 13201, 8202, 13600 (as confirmed by Infra: ) |
 | Test host name | eos-pilot.kpndomain.com |
 | Files | Synology `APPs/dev/EOS-PILOT` / local folders (shared files NOT proven) |
 | Jobs / SSO / mail during the pilot | off / off / Mailpit (T7 switched on `ETA_REMINDER_ENABLED` for the test only) |

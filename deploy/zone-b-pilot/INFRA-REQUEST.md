@@ -25,7 +25,7 @@ ports with the app's own (see DEPLOY-STEPS.md, section 0).
 
 | Setting | Value |
 |---|---|
-| Protocol, port | HTTP, a port reserved for EOS. Please assign one (we suggest 13500; PM uses 13000, KLIP, SLMS and Overtime have their own) |
+| Protocol, port | HTTP, a port reserved for EOS. Please assign one (we suggest 13600; PM uses 13000, KLIP, SLMS and Overtime have their own) |
 | Name | eos-pilot-api-internal |
 | Default action | Forward to eos-pilot-api |
 | Request timeout | 120 s |
@@ -71,7 +71,7 @@ The pilot sends no real e-mail (a test mail catcher on 172.28.96.51) and calls n
 |---|---|
 | Backend port | 13201 |
 | Frontend port | 8202 |
-| Internal listener port | to be assigned (item 3; we suggest 13500) |
+| Internal listener port | to be assigned (item 3; we suggest 13600) |
 | Docker subnets | 192.168.253.0/24 on the backend servers, 192.168.254.0/24 on the frontend servers |
 
 ## 8. For production later

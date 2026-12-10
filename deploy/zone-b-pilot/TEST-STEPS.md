@@ -174,7 +174,7 @@ Expected: `blocked` or a timeout once Infra has locked it down. `200` means the 
 office laptop the backends and the internal listener must not answer at all:
 
 ```bash
-PILOT_CLOSED_TARGETS="172.28.96.51:13201 172.28.85.51:13201 172.28.92.68:13500 172.28.103.207:13500" bash run-checks.sh closed
+PILOT_CLOSED_TARGETS="172.28.96.51:13201 172.28.85.51:13201 172.28.92.68:13600 172.28.103.207:13600" bash run-checks.sh closed
 ```
 
 After any change, redo T3 and one T4 loop and check both `eos-pilot-api` members are healthy.
