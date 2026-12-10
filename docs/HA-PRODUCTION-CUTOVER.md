@@ -1,7 +1,7 @@
 # EOS: production cutover with zero downtime
 
-EOS version of guideline v4 phases 10 and 11. Do this only after the two-zone test passed ([HA-ZONE-RUNBOOK.md](HA-ZONE-RUNBOOK.md),
-tests T1 to T11 written up and accepted by the HA lead). It is a plan, like the guideline's: nothing here has been run on production.
+EOS version of guideline v4 phases 10 and 11. Do this only after the two-zone test passed ([../deploy/zone-b-pilot/DEPLOY-STEPS.md](../deploy/zone-b-pilot/DEPLOY-STEPS.md),
+tests T1 to T12 written up and accepted by the HA lead). It is a plan, like the guideline's: nothing here has been run on production.
 
 The new production path is built **beside** today's production on new ports, tested on the real hostname by testers only, and then
 switched at today's entry point (the host nginx vhost) with a graceful reload. Requests in flight finish on the old path, nobody is
@@ -36,8 +36,8 @@ backend (`docker-compose.production.backend.yml`, port 3003) in Zone A.
    docker exec <backend-container> sh -c 'ls /mnt/synology/EXIM/Import | head; find /mnt/synology/EXIM/Import -type f | wc -l; ls /app/uploads-draft 2>/dev/null | head; find /app/uploads-draft -type f 2>/dev/null | wc -l'
    ```
    PM's production uploads were a broken link in September 2026: check before assuming the Synology folder is current.
-4. [ ] Production Synology folder: `APPs/EXIM` with `Import` and `Drafts`, mounted at the same path on **both** production backends (runbook phase 3 with `//172.30.1.94/APPs/EXIM`), plus the marker `.eos-mount` in both folders. Copy existing files with `cp -rn <old>/. <new>/` and repeat the copy until the switch (`-n` never overwrites; names carry a unique id, so repeats are safe). Do not mount the production share on any test server.
-5. [ ] The Zone B test servers become production Zone B: stop the pilot containers (`./cleanup.sh`), and make sure no cloned production container, host cron line or `fstab` mount is left (runbook phase 2, step 1).
+4. [ ] Production Synology folder: `APPs/EXIM` with `Import` and `Drafts`, mounted at the same path on **both** production backends (DEPLOY-STEPS.md step 5 with `//172.30.1.94/APPs/EXIM`), plus the marker `.eos-mount` in both folders. Copy existing files with `cp -rn <old>/. <new>/` and repeat the copy until the switch (`-n` never overwrites; names carry a unique id, so repeats are safe). Do not mount the production share on any test server.
+5. [ ] The Zone B test servers become production Zone B: stop the pilot containers (`./cleanup.sh`), and make sure no cloned production container, host cron line or `fstab` mount is left (DEPLOY-STEPS.md step 4).
 6. [ ] Partners: ask Syncera, Coupa and DHM to allow **both zones'** NAT addresses (decision D7), and tell the DHM owner nothing changes for the webhook URL yet.
 7. [ ] If DNS is part of the switch: lower the hostname's TTL to 60 s one day before.
 8. [ ] A production release script (the pilot scripts refuse a production database on purpose). Until it exists, use the compose files directly as in their headers, one server at a time, with the migration as a one-off step first:
@@ -58,8 +58,8 @@ backend (`docker-compose.production.backend.yml`, port 3003) in Zone A.
    - the four job flags **false** (hazard 1)
    - `BIND_ADDR` the server's own private IP; `EOS_SUBNET` the registered `/24`
 10. [ ] On both production frontends start the new frontend container on a new port, `BACKEND_INTERNAL_URLS=http://172.28.92.68:<listener port>,http://172.28.103.207:<listener port>`.
-11. [ ] ALB: server groups `eos-prod-web` and `eos-prod-api`, an internal listener port for EOS, and a rule for the real hostname (runbook phase 7 settings).
-12. [ ] Testers map the real hostname to the ALB in their hosts file and run SSO sign-in, an upload, a download, and T2, T3, T6, T7 and T9 (`run-checks.sh`, runbook phase 8). Real users still use the old path.
+11. [ ] ALB: server groups `eos-prod-web` and `eos-prod-api`, an internal listener port for EOS, and a rule for the real hostname (INFRA-REQUEST.md settings, with production IPs).
+12. [ ] Testers map the real hostname to the ALB in their hosts file and run SSO sign-in, an upload, a download, and T2, T3, T4, T6, T7 and T10 (TEST-STEPS.md). Real users still use the old path.
     Check the old and new paths read the **same** data (same shipment visible on both) and that an upload on one is downloadable on the other.
 13. [ ] Find today's entry point and prepare the new vhost text (do not reload yet):
     ```bash
@@ -96,7 +96,7 @@ After two weeks without a rollback:
 - [ ] Remove the host nginx vhost once DNS points at the WAF or ALB and a gateway route carries the DHM webhook (D11).
 - [ ] Remove the old local `uploads-draft` copy once drafts are confirmed on the share.
 
-Test leftovers: see the end of [HA-ZONE-RUNBOOK.md](HA-ZONE-RUNBOOK.md). Update the port and subnet register.
+Test leftovers: see the end of [../deploy/zone-b-pilot/DEPLOY-STEPS.md](../deploy/zone-b-pilot/DEPLOY-STEPS.md). Update the port and subnet register.
 
 ## Open before this can run
 

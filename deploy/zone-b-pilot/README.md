@@ -1,7 +1,7 @@
 # EOS Zone B pilot runbook
 
 Isolated pilot of the HA build on the two Zone B servers, completely cut off from production. Follows the guideline's
-"Zone B pilot recipe". Plan: [docs/HA-PLAN.md](../../docs/HA-PLAN.md). Order of work for Zone A Test + Zone B: [docs/HA-ZONE-RUNBOOK.md](../../docs/HA-ZONE-RUNBOOK.md). Production: [docs/HA-PRODUCTION-CUTOVER.md](../../docs/HA-PRODUCTION-CUTOVER.md). Checklist: [docs/HA-CHECKLIST.md](../../docs/HA-CHECKLIST.md).
+"Zone B pilot recipe". Plan: [docs/HA-PLAN.md](../../docs/HA-PLAN.md). Start with [DEPLOY-STEPS.md](DEPLOY-STEPS.md) (order of work for Zone A Test + Zone B), [TEST-STEPS.md](TEST-STEPS.md), [PILOT-RESULTS.md](PILOT-RESULTS.md) and [INFRA-REQUEST.md](INFRA-REQUEST.md); this page documents the scripts. Production: [docs/HA-PRODUCTION-CUTOVER.md](../../docs/HA-PRODUCTION-CUTOVER.md). Checklist: [docs/HA-CHECKLIST.md](../../docs/HA-CHECKLIST.md).
 
 | Server | Role | Address in the plan |
 |--------|------|---------------------|
