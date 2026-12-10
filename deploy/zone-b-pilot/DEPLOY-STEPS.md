@@ -52,7 +52,7 @@ The ports and subnets are our proposals until Infra confirms them. If one change
      working if you go back, but rollback does not remove it.
    - Take a `pg_dump -Fc` backup first.
 3. **Collect** from the old staging backend's environment file: the staging `DATABASE_URL` (user, password, host, database name). Get the
-   ApsaraDB CA file from Infra. A new `JWT_ACCESS_SECRET` is generated for the pilot (pilot sign-ins do not mix with staging's).
+   A new `JWT_ACCESS_SECRET` is generated for the pilot (pilot sign-ins do not mix with staging's).
 4. The staging RDS must whitelist both backend servers, and its `max_connections` must take 20 more (10 per backend).
 5. **Files:** the Synology folder `APPs/dev/EOS-PILOT` (INFRA-REQUEST.md item 7). Without it set `STORAGE_REQUIRE_MOUNT=false` in
    step 3; shared-file behaviour is then not proven.
@@ -92,7 +92,6 @@ cd /opt/exim/deploy/zone-b-pilot
 cp examples/compose.env.example /opt/eos-pilot/compose.env
 cp examples/backend.env.example /opt/eos-pilot/backend.env
 chmod 600 /opt/eos-pilot/*.env
-cp <ApsaraDB CA file> /opt/eos-pilot/certs/apsaradb-ca.pem
 nano /opt/eos-pilot/compose.env
 nano /opt/eos-pilot/backend.env
 ```
@@ -108,7 +107,7 @@ nano /opt/eos-pilot/backend.env
 | `EOS_SUBNET_FE`, `FRONTEND_PORT` | `192.168.254.0/24`, `8202` (not used on a backend server, but no `<...>` may remain) |
 | `MAILPIT_SMTP_BIND` | `172.28.96.51` (BE-B runs the shared mail catcher) |
 | `CORS_ORIGINS` | `http://172.28.96.50:8202,http://172.28.85.50:8202` (add the test host name in step 8) |
-| `DATABASE_SSL` | `true`, with the CA file in `/opt/eos-pilot/certs/` |
+| `DATABASE_SSL` | `false` (staging has SSL off, so no CA file is needed) |
 | `STORAGE_HOST_MOUNT`, `DRAFT_HOST_MOUNT` | `/mnt/eos-pilot-nas/Import`, `/mnt/eos-pilot-nas/Drafts` (any folder whose name contains `pilot`) |
 | `TRUST_PROXY`, `COOKIE_SECURE`, `PG_POOL_MAX` | leave `2`, `false` (plain HTTP until the WAF), `10` |
 
@@ -116,7 +115,7 @@ nano /opt/eos-pilot/backend.env
 
 | Setting | Value |
 |---|---|
-| `DATABASE_URL` | staging URL, password percent-encoded (`@` becomes `%40`, `/` becomes `%2F`), database `eos_staging`, `?sslmode=require` |
+| `DATABASE_URL` | staging URL, password percent-encoded (`@` becomes `%40`, `/` becomes `%2F`), database `eos_staging`, ending `?sslmode=disable` |
 | `JWT_ACCESS_SECRET` | new: `openssl rand -base64 48`, **identical on both backends** |
 | `PO_POLLING_ENABLED`, `DHM_ENABLED`, `COUPA_STAGING_INTEGRATION_ENABLED`, `ETA_REMINDER_ENABLED` | `false` |
 | `OIDC_DISCOVERY_URL`, `OIDC_CLIENT_ID`, `OIDC_REDIRECT_URI` | empty (the Hub knows only production redirect URLs) |
@@ -132,7 +131,6 @@ scp <your-user>@172.28.96.51:/opt/eos-pilot/backend.env /opt/eos-pilot/backend.e
 chmod 600 /opt/eos-pilot/*.env
 sed -i 's/^BIND_ADDR=.*/BIND_ADDR=172.28.85.51/; s/^MAILPIT_SMTP_BIND=.*/MAILPIT_SMTP_BIND=127.0.0.1/' /opt/eos-pilot/compose.env
 sed -i 's/^SMTP_HOST=.*/SMTP_HOST=172.28.96.51/' /opt/eos-pilot/backend.env
-cp <ApsaraDB CA file> /opt/eos-pilot/certs/apsaradb-ca.pem
 ```
 
 Check the secret is the same on both backends without showing it. The two fingerprints must match:
@@ -331,7 +329,7 @@ Causes seen in the guideline's PM pilot or in our own local run of these scripts
 - The rate limiter is kept per node (accepted: each node allows its own count).
 - The pilot's outward jobs are off. "Jobs run once" is proven by one switched-on job (TEST-STEPS.md T7), not by all of them.
 - Not proven by the pilot: Hub SSO across nodes (needs the production redirect URL), the real mail relay, partner allow-lists for both zones' NAT addresses.
-- Database TLS is on (`DATABASE_SSL=true` with the CA file), unlike a plain staging connection. If the CA file is missing the backend does not start.
+- Database TLS is off (`DATABASE_SSL=false`), as staging is today, so the pilot does not prove the CA-file path. Production needs `DATABASE_SSL=true` with the ApsaraDB CA file in `/opt/eos-pilot/certs/apsaradb-ca.pem`.
 
 ## 14. Clean up (when a test ends)
 

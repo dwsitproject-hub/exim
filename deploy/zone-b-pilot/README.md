@@ -22,7 +22,7 @@ Scripts (run from `deploy/zone-b-pilot/` in the checkout; they need `bash`, `doc
 ## Before you start (needs other people)
 
 - [ ] Infra: free ports and a `/24` for EOS on each Zone B server (never `172.16.0.0/12`); servers started **empty** (nothing cloned from Zone A)
-- [ ] Infra: NAT/Internet from Zone B; route to the staging RDS; ApsaraDB CA file
+- [ ] Infra: NAT/Internet from Zone B; route to the staging RDS
 - [ ] **Using the existing staging DB (`eos_staging`)?** Skip the DBA item below and Step 2 (`copy-db.sh`): put the staging `DATABASE_URL` in `backend.env`. See "Using the staging database" at the end.
 - [ ] DBA (own-copy option only): an `eos_pilot` database allowed on the **staging** RDS, an account that can create it, and a **read-only** account on the production database for the dump
 - [ ] Network/Infra (optional for a first run): Synology route from Zone B and two folders with a `.eos-mount` file. Without it set `STORAGE_REQUIRE_MOUNT=false` in `compose.env`; shared-file behaviour is then not proven.
@@ -38,7 +38,7 @@ cp deploy/zone-b-pilot/examples/compose.env.example /opt/eos-pilot/compose.env
 chmod 600 /opt/eos-pilot/*.env
 ```
 
-1. **Backend server.** Fill `/opt/eos-pilot/compose.env`, create `/opt/eos-pilot/backend.env` from `examples/backend.env.example`, put the CA file at `/opt/eos-pilot/certs/apsaradb-ca.pem`. Generate fresh secrets (`openssl rand -base64 48`); never reuse production values.
+1. **Backend server.** Fill `/opt/eos-pilot/compose.env`, create `/opt/eos-pilot/backend.env` from `examples/backend.env.example`. Generate fresh secrets (`openssl rand -base64 48`); never reuse production values.
    ```bash
    cd /opt/exim/deploy/zone-b-pilot
    ./preflight.sh be

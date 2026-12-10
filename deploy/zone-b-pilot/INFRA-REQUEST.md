@@ -58,7 +58,6 @@ name, and both eos-pilot-api members must stay healthy. Please also confirm whet
 |---|---|
 | Staging RDS whitelist | Both backend servers (172.28.96.51, 172.28.85.51) |
 | Staging RDS connections | 20 extra connections (10 per backend) |
-| ApsaraDB CA file | For the staging instance, to verify TLS |
 | Synology | Folder `APPs/dev/EOS-PILOT` with subfolders `Import` and `Drafts`, an SMB account that can write them, SMB (445) reachable from both backend servers |
 | Servers | Start clean: nothing cloned from Zone A (containers, cron, network mounts); Internet through the NAT (SNAT entry per vSwitch); office route for the whole vSwitch ranges |
 | Outbound | GitHub and Docker Hub from all four servers |
