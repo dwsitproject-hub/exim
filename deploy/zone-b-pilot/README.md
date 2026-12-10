@@ -32,7 +32,7 @@ Scripts (run from `deploy/zone-b-pilot/` in the checkout; they need `bash`, `doc
 On **both** servers:
 
 ```bash
-sudo git clone <repo-url> /opt/EOS && cd /opt/EOS && git checkout feat/ha-zone-b
+sudo git clone <repo-url> /opt/exim && cd /opt/exim && git checkout feat/ha-zone-b
 sudo mkdir -p /opt/eos-pilot/certs && sudo chown -R "$USER" /opt/eos-pilot
 cp deploy/zone-b-pilot/examples/compose.env.example /opt/eos-pilot/compose.env
 chmod 600 /opt/eos-pilot/*.env
@@ -40,7 +40,7 @@ chmod 600 /opt/eos-pilot/*.env
 
 1. **Backend server.** Fill `/opt/eos-pilot/compose.env`, create `/opt/eos-pilot/backend.env` from `examples/backend.env.example`, put the CA file at `/opt/eos-pilot/certs/apsaradb-ca.pem`. Generate fresh secrets (`openssl rand -base64 48`); never reuse production values.
    ```bash
-   cd /opt/EOS/deploy/zone-b-pilot
+   cd /opt/exim/deploy/zone-b-pilot
    ./preflight.sh be
    ```
 2. **Copy the database** (backend server):

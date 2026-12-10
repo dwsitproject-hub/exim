@@ -2,7 +2,7 @@
 # Shared helpers for the EOS Zone B pilot scripts. Source this file; do not run it.
 #
 # Layout on each Zone B server (settings are OUTSIDE the code checkout, never in Git):
-#   /opt/EOS            code checkout (branch feat/ha-zone-b)
+#   /opt/exim            code checkout (branch feat/ha-zone-b)
 #   /opt/eos-pilot/     compose.env, backend.env, frontend.env, certs/, dumps/, results/
 #
 # Override with EOS_PILOT_DIR / EOS_REPO_DIR.

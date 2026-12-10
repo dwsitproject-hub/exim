@@ -68,7 +68,7 @@ Zone B servers (FE `172.28.96.50`, BE `172.28.96.51` per the guideline; confirm 
 | Integrations | Syncera, Coupa, DHM all **disabled** (`*_ENABLED=false`); verify with the stub/mock only. Otherwise the pilot talks to real partners |
 | Files | Own Synology folder, never the production share |
 | Ports/subnet | Checked with `ss -ltn` and routes first; pinned subnet |
-| Settings | `/opt/eos-pilot/` (`.env`, secrets) separate from the code checkout `/opt/EOS` |
+| Settings | `/opt/eos-pilot/` (`.env`, secrets) separate from the code checkout `/opt/exim` |
 
 Steps: (1) `docker ps -a` and `crontab -l` on both nodes, remove anything cloned from Zone A; (2) clone repo, check out `feat/ha-zone-b`; (3) fill `/opt/eos-pilot/`; (4) pre-flight (copy PM's `preflight.sh`); (5) create empty DB, restore dump (copy PM's `copy-db.sh`), stop on real errors; (6) rolling release BE then FE (PM's `release.sh`: build, keep `:prev`, migrate once, replace BE one at a time after healthy); (7) local sign-in for testers; (8) run `ha-check.js`, failover loop (80 requests, stop one BE), DB drop test, mail catcher shows each mail once; (9) write results to HA lead; (10) clean up (drop pilot DB, dumps, containers, `/opt/eos-pilot/`).
 Gate: both BE healthy, failover passed, nothing reached production systems.

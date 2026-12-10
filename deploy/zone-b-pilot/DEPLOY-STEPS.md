@@ -14,7 +14,7 @@ Commands for your PC are marked **(PC, PowerShell)**. Start each session with `h
 
 | Item | EOS |
 |---|---|
-| App name / folders | `eos`, checkout `/opt/EOS`, settings `/opt/eos-pilot` (three files: `compose.env`, `backend.env`, `frontend.env`) |
+| App name / folders | `eos`, checkout `/opt/exim` (the folder is named exim, not EOS), settings `/opt/eos-pilot` (three files: `compose.env`, `backend.env`, `frontend.env`) |
 | Branch | `feat/ha-zone-b` |
 | BE Zone B / BE Zone A Test | 172.28.96.51 / 172.28.85.51 |
 | FE Zone B / FE Zone A Test | 172.28.96.50 / 172.28.85.50 |
@@ -64,14 +64,14 @@ First time on a server (the folder does not exist):
 ```bash
 sudo mkdir -p /opt/eos-pilot/certs
 sudo chown -R $USER /opt/eos-pilot && chmod 700 /opt/eos-pilot
-sudo git clone -b feat/ha-zone-b <repo-url> /opt/EOS
-sudo chown -R $USER /opt/EOS
+sudo git clone -b feat/ha-zone-b git@github.com:dwsitproject-hub/exim.git /opt/exim
+sudo chown -R $USER /opt/exim
 ```
 
 Folder already exists (a clone of an older server):
 
 ```bash
-cd /opt/EOS
+cd /opt/exim
 git status --short          # must print nothing
 git fetch origin feat/ha-zone-b
 git checkout -B feat/ha-zone-b origin/feat/ha-zone-b
@@ -88,7 +88,7 @@ Never copy these files between servers: the IP, `SMTP_HOST` and ports differ.
 ### BE-B (172.28.96.51)
 
 ```bash
-cd /opt/EOS/deploy/zone-b-pilot
+cd /opt/exim/deploy/zone-b-pilot
 cp examples/compose.env.example /opt/eos-pilot/compose.env
 cp examples/backend.env.example /opt/eos-pilot/backend.env
 chmod 600 /opt/eos-pilot/*.env
@@ -145,7 +145,7 @@ grep '^JWT_ACCESS_SECRET=' /opt/eos-pilot/backend.env | sha256sum | cut -c1-12
 ### FE-B (172.28.96.50) and FE-A (172.28.85.50)
 
 ```bash
-cd /opt/EOS/deploy/zone-b-pilot
+cd /opt/exim/deploy/zone-b-pilot
 cp examples/compose.env.example /opt/eos-pilot/compose.env
 cp examples/frontend.env.example /opt/eos-pilot/frontend.env
 chmod 600 /opt/eos-pilot/*.env
@@ -204,7 +204,7 @@ and stays out of the ALB if the folder is only local.
 Always run the preflight first. `release.sh` runs it too (set `SKIP_PREFLIGHT=1` only for a local test).
 
 ```bash
-cd /opt/EOS/deploy/zone-b-pilot
+cd /opt/exim/deploy/zone-b-pilot
 bash preflight.sh be                  # must end with "All checks passed"; warnings are fine
 bash release.sh be
 curl -s http://<this BE IP>:13201/api/v1/health/ready
@@ -217,7 +217,7 @@ one-off container, starts Mailpit (BE-B only, because `SMTP_HOST=mailpit`), then
 ## 6. FE-B, then FE-A: preflight and release
 
 ```bash
-cd /opt/EOS/deploy/zone-b-pilot
+cd /opt/exim/deploy/zone-b-pilot
 bash preflight.sh fe
 bash release.sh fe
 curl -sI http://<this FE IP>:8202/health | head -1                 # HTTP/1.1 200 OK
@@ -231,7 +231,7 @@ Type the IP without a space before the colon.
 SSO is off in the pilot, so give the testers a local login. On BE-B:
 
 ```bash
-cd /opt/EOS/deploy/zone-b-pilot
+cd /opt/exim/deploy/zone-b-pilot
 bash create-pilot-user.sh tester@energi-up.com        # prints a generated password once; copy it now
 ```
 
@@ -242,7 +242,7 @@ This adds one admin user to the **staging** database. Delete it in step 14.
 When Infra has finished the items in INFRA-REQUEST.md, on **both frontends** (FE-B first, test, then FE-A):
 
 ```bash
-cd /opt/EOS/deploy/zone-b-pilot
+cd /opt/exim/deploy/zone-b-pilot
 sed -i 's|^BACKEND_INTERNAL_URLS=.*|BACKEND_INTERNAL_URLS=http://172.28.92.68:13600,http://172.28.103.207:13600|' /opt/eos-pilot/frontend.env
 sed -i 's|^CORS_ORIGINS=.*|CORS_ORIGINS=http://172.28.96.50:8202,http://172.28.85.50:8202,http://eos-pilot.kpndomain.com|' /opt/eos-pilot/compose.env
 bash preflight.sh fe
@@ -338,7 +338,7 @@ Causes seen in the guideline's PM pilot or in our own local run of these scripts
 On each server (`be` on the backends, `fe` on the frontends):
 
 ```bash
-cd /opt/EOS/deploy/zone-b-pilot
+cd /opt/exim/deploy/zone-b-pilot
 bash cleanup.sh be            # type eos_staging to confirm; removes containers, images, dumps; the staging database stays
 bash cleanup.sh be --remove-settings     # after the write-up is sent
 ```

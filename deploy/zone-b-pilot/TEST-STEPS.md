@@ -4,7 +4,7 @@ Run these after the deployment in [DEPLOY-STEPS.md](DEPLOY-STEPS.md). Fill the r
 application, change the IPs, ports, host name and container names (`eos-pilot-be-backend-1`, `eos-pilot-be-mailpit-1`, `eos-pilot-fe-frontend-1`).
 
 Where to run: **BE** = on a backend server, **FE** = on a frontend server, **Any** = any Linux server in the network, **PC** = your computer (PowerShell).
-All `bash ...` commands run from `/opt/EOS/deploy/zone-b-pilot`. Stop only one container at a time, and wait until the ALB shows it healthy
+All `bash ...` commands run from `/opt/exim/deploy/zone-b-pilot`. Stop only one container at a time, and wait until the ALB shows it healthy
 again before the next test. Before anything else, on **every server**: `bash run-checks.sh prod before` (baseline for T12).
 
 The sign-in used by the scripts is the tester from DEPLOY-STEPS.md step 7. Set it once per shell (clear the shell history afterwards):
@@ -30,7 +30,7 @@ Expected: `"status":"ready","database":"connected","storage":"ok"` four times (w
 **BE-B**:
 
 ```bash
-cd /opt/EOS/deploy/zone-b-pilot
+cd /opt/exim/deploy/zone-b-pilot
 HA_NODE1=http://172.28.96.51:13201 HA_NODE2=http://172.28.85.51:13201 bash run-checks.sh app
 ```
 
