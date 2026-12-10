@@ -210,7 +210,11 @@ check_host_network() {
       (( hit == 0 )) && overlaps "$sub" "172.16.0.0/12" && [[ "$net" != "bridge" ]] && bad_other+=("$net=$sub")
     done
   done < <(docker network ls --format '{{.Name}}' 2>/dev/null)
-  if (( ${#bad_office[@]} > 0 )); then fail "Docker networks inside the office/site ranges (hide the office; remove once the app is stopped): ${bad_office[*]}"; else pass "no Docker network inside the office ranges"; fi
+  if (( ${#bad_office[@]} > 0 )); then
+    if [[ "$ROLE" == "fe" && "$(env_get "$COMPOSE_ENV" SHARED_SERVER | tr '[:upper:]' '[:lower:]')" == "true" ]]; then
+      note "Docker networks of other apps inside the office/site ranges (SHARED_SERVER=true; the frontend does not call office addresses, so the pilot is not affected): ${bad_office[*]}"
+    else fail "Docker networks inside the office/site ranges (hide the office; remove once the app is stopped): ${bad_office[*]}"; fi
+  else pass "no Docker network inside the office ranges"; fi
   (( ${#bad_other[@]} > 0 )) && note "Docker networks inside 172.16.0.0/12 (VPC range): ${bad_other[*]}"
   # BIND_ADDR must be this server's own address.
   local bind; bind="$(env_get "$COMPOSE_ENV" BIND_ADDR)"
